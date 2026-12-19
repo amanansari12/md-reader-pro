@@ -1,0 +1,23 @@
+{
+  "name": "md-reader",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test/smoke.mjs"
+  },
+  "keywords": [],
+  "type": "module",
+  "dependencies": {
+    "chart.js": "^4.6.3",
+    "dompurify": "^3.5.1",
+    "highlight.js": "^11.13.0",
+    "katex": "^0.19.1",
+    "marked": "^18.4.2",
+    "mermaid": "^13.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

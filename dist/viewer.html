@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" class="mdr-active">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MD Reader Pro — Viewer</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/icon32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="icons/icon16.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      .mdr-drop-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 3000;
+        background: rgba(37, 99, 235, 0.14);
+        border: 3px dashed #2563eb;
+        backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+      }
+      .mdr-drop-overlay[hidden] {
+        display: none !important;
+      }
+      .mdr-drop-card {
+        background: var(--mdr-surface);
+        color: var(--mdr-text);
+        border: 1px solid var(--mdr-border);
+        border-radius: 16px;
+        padding: 28px 40px;
+        box-shadow: var(--mdr-shadow-lg);
+        text-align: center;
+      }
+      .mdr-drop-card h2 {
+        margin: 0 0 6px;
+        font-size: 20px;
+      }
+      .mdr-drop-card p {
+        margin: 0;
+        color: var(--mdr-muted);
+        font-size: 13.5px;
+      }
+      .mdr-editor-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 14px;
+        background: var(--mdr-surface-alt);
+        border-bottom: 1px solid var(--mdr-border);
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--mdr-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .mdr-editor-textarea {
+        flex: 1;
+        width: 100%;
+        resize: none;
+        border: 0;
+        outline: none;
+        padding: 18px 20px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 13.5px;
+        line-height: 1.62;
+        background: var(--mdr-surface);
+        color: var(--mdr-text);
+      }
+    </style>
+  </head>
+  <body class="mdr-active">
+    <div id="app"></div>
+    <input
+      type="file"
+      id="file-input"
+      accept=".md,.markdown,.mdown,.mkd,.mkdn,.mdtxt,.txt,image/*"
+      multiple
+      hidden
+    />
+    <div id="drop-overlay" class="mdr-drop-overlay" hidden>
+      <div class="mdr-drop-card">
+        <h2>Drop Markdown &amp; Images</h2>
+        <p>Drop a .md file (optionally with its local images) to render instantly offline.</p>
+      </div>
+    </div>
+    <script src="viewer.js"></script>
+  </body>
+</html>

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MD Reader Pro</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="popup">
+      <header class="popup-header">
+        <div class="logo">M↓</div>
+        <div>
+          <h1>MD Reader Pro</h1>
+          <p class="subtitle">Images • LaTeX • Tables • Charts</p>
+        </div>
+      </header>
+
+      <label class="toggle-row">
+        <span>Auto-render <code>.md</code> files</span>
+        <input type="checkbox" id="enabled-toggle" checked />
+        <span class="slider"></span>
+      </label>
+
+      <div class="section">
+        <span class="section-label">Theme</span>
+        <div class="segmented" id="theme-group">
+          <button type="button" data-theme="system">System</button>
+          <button type="button" data-theme="light">Light</button>
+          <button type="button" data-theme="dark">Mica Dark</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <span class="section-label">Reading Width</span>
+        <div class="segmented" id="width-group">
+          <button type="button" data-width="standard">Standard</button>
+          <button type="button" data-width="wide">Wide</button>
+          <button type="button" data-width="full">Full</button>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="primary-btn" id="open-viewer">
+          Open Viewer &amp; Showcase
+        </button>
+      </div>
+
+      <div class="hint">
+        <strong>Tip for local files:</strong> Enable
+        <em>"Allow access to file URLs"</em> in
+        <code>chrome://extensions/</code> to open <code>file:///*.md</code> files directly.
+      </div>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

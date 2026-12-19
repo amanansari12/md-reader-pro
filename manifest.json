@@ -1,0 +1,60 @@
+{
+  "manifest_version": 3,
+  "name": "MD Reader Pro",
+  "version": "1.0.0",
+  "description": "Beautiful offline Markdown reader with images, LaTeX math (KaTeX), sortable tables, interactive table charts (Chart.js), Mermaid diagrams, and syntax highlighting.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "MD Reader Pro",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "file://*/*.md",
+        "file://*/*.MD",
+        "file://*/*.markdown",
+        "file://*/*.mdown",
+        "file://*/*.mkd",
+        "file://*/*.mkdn",
+        "file://*/*.mdtxt",
+        "http://*/*.md",
+        "http://*/*.MD",
+        "http://*/*.markdown",
+        "http://*/*.mdown",
+        "http://*/*.mkd",
+        "https://*/*.md",
+        "https://*/*.MD",
+        "https://*/*.markdown",
+        "https://*/*.mdown",
+        "https://*/*.mkd"
+      ],
+      "js": ["content.js"],
+      "css": ["styles.css"],
+      "run_at": "document_end"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["fonts/*", "icons/*"],
+      "matches": ["file:///*", "http://*/*", "https://*/*"]
+    }
+  ]
+}

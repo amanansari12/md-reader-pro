@@ -182,10 +182,32 @@ export function createReaderApp(rootEl, options = {}) {
   };
   let showRaw = false;
   let activeChartPanels = []; // Track open table charts for theme re-render
-  let scrollObserver = null;
+  let tocHeadingEls = [];
+  let tocLinkMap = new Map();
+  let activeTocId = null;
+  let tocClickLockId = null;
+  let isTocProgrammaticScroll = false;
+  let tocScrollEndTimer = null;
+  let tocMarkerOffset = 40;
+  let tocSpyRaf = 0;
   let searchOpen = false;
   let searchHits = [];
+  let searchHitsCapped = false;
+  let fallbackMarks = [];
   let activeHitIdx = -1;
+  let lastSearchQuery = '';
+  let searchDebounce = null;
+  const SEARCH_HIT_HIGHLIGHT = 'mdr-search-hit';
+  const SEARCH_CURRENT_HIGHLIGHT = 'mdr-search-current';
+  const SEARCH_SKIP_SELECTOR =
+    'script, style, svg, canvas, .katex, .mdr-diagram-toolbar, .mdr-code-header, .mdr-table-toolbar, .mdr-table-chart-panel, .mdr-heading-anchor';
+  const MAX_SEARCH_HITS = 5000;
+  const MAX_HIGHLIGHT_RANGES = 1000;
+  const MAX_FALLBACK_MARKS = 500;
+  const supportsCustomHighlight =
+    typeof CSS !== 'undefined' &&
+    typeof CSS.highlights !== 'undefined' &&
+    typeof Highlight === 'function';
   let sidebarTab = 'toc'; // 'toc' | 'files'
   let dirState = null; // { rootName, sourceType, handle, dirUrl, children, fileCount, assetMap }
   let pendingHandle = null; // Saved FileSystemDirectoryHandle waiting for one-click reconnect
@@ -406,7 +428,14 @@ export function createReaderApp(rootEl, options = {}) {
     filesPane.hidden = !isFiles;
     searchInput.placeholder = isFiles ? 'Filter files...' : 'Search document...';
     if (isFiles) {
+      clearSearchHighlights();
+      lastSearchQuery = '';
+      searchMeta.hidden = true;
       renderFileTree(searchInput.value);
+    } else if (searchOpen) {
+      runDocumentSearch(searchInput.value, { autoScroll: false });
+    } else {
+      filterTocByQuery('');
     }
     applyTocVisibility();
     if (persist) {
@@ -415,12 +444,22 @@ export function createReaderApp(rootEl, options = {}) {
     }
   }
 
-  function matchesFileFilter(node, q) {
-    if (!q) return true;
-    if (node.kind === 'file') {
-      return node.name.toLowerCase().includes(q) || node.path.toLowerCase().includes(q);
+  function filterTreeNodes(nodes, q) {
+    if (!q) return nodes;
+    const filtered = [];
+    for (const node of nodes) {
+      if (node.kind === 'file') {
+        if (node.name.toLowerCase().includes(q) || node.path.toLowerCase().includes(q)) {
+          filtered.push(node);
+        }
+      } else {
+        const children = filterTreeNodes(node.children || [], q);
+        if (children.length > 0) {
+          filtered.push({ ...node, children });
+        }
+      }
     }
-    return (node.children || []).some((child) => matchesFileFilter(child, q));
+    return filtered;
   }
 
   function renderFileTree(query = '') {
@@ -458,12 +497,11 @@ export function createReaderApp(rootEl, options = {}) {
     clearDirBtn.hidden = false;
 
     const q = query.trim().toLowerCase();
+    const visibleNodes = filterTreeNodes(dirState.children, q);
     const frag = document.createDocumentFragment();
 
     const buildNodes = (nodes, depth) => {
       for (const node of nodes) {
-        if (q && !matchesFileFilter(node, q)) continue;
-
         if (node.kind === 'dir') {
           const isExpanded = Boolean(q) || expandedDirs.has(node.path);
           const row = document.createElement('button');
@@ -533,7 +571,7 @@ export function createReaderApp(rootEl, options = {}) {
       }
     };
 
-    buildNodes(dirState.children, 0);
+    buildNodes(visibleNodes, 0);
     fileTreeEl.innerHTML = '';
     if (!frag.childNodes.length) {
       fileTreeEl.innerHTML = '<div class="mdr-toc-empty">No matching files</div>';
@@ -639,15 +677,60 @@ export function createReaderApp(rootEl, options = {}) {
     }
   }
 
+  function escapeRegExp(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function findMatchOffsets(text, lower, trimmed, lowerQuery, maxRemaining) {
+    const offsets = [];
+    if (maxRemaining <= 0) return offsets;
+    const qLen = trimmed.length;
+
+    if (lower.length === text.length && lowerQuery.length === qLen) {
+      let start = 0;
+      let matchIdx = lower.indexOf(lowerQuery, start);
+      while (matchIdx !== -1 && offsets.length < maxRemaining) {
+        offsets.push([matchIdx, matchIdx + qLen]);
+        start = matchIdx + qLen;
+        matchIdx = lower.indexOf(lowerQuery, start);
+      }
+      return offsets;
+    }
+
+    // Rare Unicode case-folding fallback where lowercased length differs from UTF-16 length
+    const re = new RegExp(escapeRegExp(trimmed), 'gi');
+    let match;
+    while ((match = re.exec(text)) !== null && offsets.length < maxRemaining) {
+      if (!match[0].length) {
+        re.lastIndex++;
+        continue;
+      }
+      offsets.push([match.index, match.index + match[0].length]);
+    }
+    return offsets;
+  }
+
   function clearSearchHighlights() {
-    const marks = articleEl.querySelectorAll('mark.mdr-search-hit');
-    marks.forEach((mark) => {
-      const parent = mark.parentNode;
-      if (!parent) return;
-      parent.replaceChild(document.createTextNode(mark.textContent || ''), mark);
-      parent.normalize();
-    });
+    if (supportsCustomHighlight) {
+      CSS.highlights.delete(SEARCH_HIT_HIGHLIGHT);
+      CSS.highlights.delete(SEARCH_CURRENT_HIGHLIGHT);
+    }
+    if (fallbackMarks.length > 0) {
+      const parents = new Set();
+      for (let i = 0; i < fallbackMarks.length; i++) {
+        const mark = fallbackMarks[i];
+        const parent = mark.parentNode;
+        if (!parent) continue;
+        parents.add(parent);
+        parent.replaceChild(document.createTextNode(mark.textContent || ''), mark);
+      }
+      for (const parent of parents) {
+        parent.normalize();
+      }
+      fallbackMarks = [];
+    }
     searchHits = [];
+    searchHitsCapped = false;
     activeHitIdx = -1;
   }
 
@@ -660,95 +743,216 @@ export function createReaderApp(rootEl, options = {}) {
     });
   }
 
+  function formatMatchCount(activeIndex, total, capped) {
+    const suffix = capped ? '+' : '';
+    if (!total) return '0 matches';
+    return `${(activeIndex + 1).toLocaleString()} / ${total.toLocaleString()}${suffix}`;
+  }
+
+  function scrollRangeIntoView(range) {
+    if (!range?.startContainer?.isConnected) return;
+    const rect = range.getBoundingClientRect();
+    releaseTocLock();
+    if (rect.width === 0 && rect.height === 0) {
+      range.startContainer.parentElement?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    // Skip scrolling if the match is already comfortably visible
+    if (rect.top >= 80 && rect.bottom <= window.innerHeight - 40) return;
+    const targetTop =
+      (window.scrollY || document.documentElement.scrollTop) +
+      rect.top -
+      Math.max(80, window.innerHeight * 0.35);
+    window.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+  }
+
+  function createHitRange(hit) {
+    if (!hit?.node?.isConnected) return null;
+    const len = hit.node.nodeValue?.length ?? 0;
+    if (hit.start < 0 || hit.end > len || hit.start >= hit.end) return null;
+    const range = document.createRange();
+    range.setStart(hit.node, hit.start);
+    range.setEnd(hit.node, hit.end);
+    return range;
+  }
+
   function setActiveHit(index, shouldScroll = true) {
     if (!searchHits.length) {
       activeHitIdx = -1;
       searchCountEl.textContent = '0 matches';
       return;
     }
+
+    const nextIdx = ((index % searchHits.length) + searchHits.length) % searchHits.length;
+
+    if (supportsCustomHighlight) {
+      activeHitIdx = nextIdx;
+      const hit = searchHits[activeHitIdx];
+      const range = hit.range || createHitRange(hit);
+      if (range) {
+        const currentHighlight = new Highlight();
+        currentHighlight.priority = 1;
+        currentHighlight.add(range);
+        CSS.highlights.set(SEARCH_CURRENT_HIGHLIGHT, currentHighlight);
+        if (shouldScroll) scrollRangeIntoView(range);
+      }
+      searchCountEl.textContent = formatMatchCount(activeHitIdx, searchHits.length, searchHitsCapped);
+      return;
+    }
+
     if (activeHitIdx >= 0 && searchHits[activeHitIdx]) {
       searchHits[activeHitIdx].classList.remove('is-current');
     }
-    activeHitIdx = ((index % searchHits.length) + searchHits.length) % searchHits.length;
+    activeHitIdx = nextIdx;
     const hit = searchHits[activeHitIdx];
     hit.classList.add('is-current');
-    searchCountEl.textContent = `${activeHitIdx + 1} / ${searchHits.length}`;
+    searchCountEl.textContent = formatMatchCount(activeHitIdx, searchHits.length, searchHitsCapped);
     if (shouldScroll) {
+      releaseTocLock();
       hit.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }
 
-  function runDocumentSearch(query) {
+  function collectSearchTextNodes(root) {
+    const walker = document.createTreeWalker(
+      root,
+      NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+      {
+        acceptNode(node) {
+          if (node.nodeType === Node.ELEMENT_NODE) {
+            if (node.hidden || node.matches(SEARCH_SKIP_SELECTOR)) {
+              return NodeFilter.FILTER_REJECT;
+            }
+            return NodeFilter.FILTER_SKIP;
+          }
+          if (!node.nodeValue || !node.nodeValue.trim()) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        },
+      }
+    );
+
+    const nodes = [];
+    let current;
+    while ((current = walker.nextNode())) {
+      nodes.push(current);
+    }
+    return nodes;
+  }
+
+  function runDocumentSearch(query, { autoScroll = true } = {}) {
+    clearTimeout(searchDebounce);
+    searchDebounce = null;
     clearSearchHighlights();
+    lastSearchQuery = query;
+
     const trimmed = query.trim();
     searchClearBtn.hidden = !query;
-    filterTocByQuery(trimmed);
+
     if (sidebarTab === 'files') {
+      searchMeta.hidden = true;
       renderFileTree(trimmed);
+      return;
     }
+
+    filterTocByQuery(trimmed);
 
     if (!trimmed) {
       searchMeta.hidden = true;
       return;
     }
 
-    if (sidebarTab === 'files') {
-      // Also highlight inside document if user wants, or keep count crisp
-      searchMeta.hidden = true;
-      return;
-    }
-
     searchMeta.hidden = false;
     const lowerQuery = trimmed.toLowerCase();
-    const skipSelector =
-      'script, style, svg, canvas, .katex, .mdr-diagram-toolbar, .mdr-code-header, .mdr-table-toolbar, .mdr-table-chart-panel, .mdr-heading-anchor';
+    const textNodes = collectSearchTextNodes(articleEl);
 
-    const walker = document.createTreeWalker(articleEl, NodeFilter.SHOW_TEXT, {
-      acceptNode(node) {
-        if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
-        const parent = node.parentElement;
-        if (!parent || parent.closest(skipSelector)) return NodeFilter.FILTER_REJECT;
-        return NodeFilter.FILTER_ACCEPT;
-      },
-    });
+    if (supportsCustomHighlight) {
+      const allHighlight = new Highlight();
+      allHighlight.priority = 0;
+      let highlightedCount = 0;
 
-    const textNodes = [];
-    let current;
-    while ((current = walker.nextNode())) {
-      if (current.nodeValue.toLowerCase().includes(lowerQuery)) {
-        textNodes.push(current);
-      }
-    }
+      for (let i = 0; i < textNodes.length; i++) {
+        const node = textNodes[i];
+        const text = node.nodeValue;
+        const lower = text.toLowerCase();
+        if (!lower.includes(lowerQuery)) continue;
 
-    const qLen = trimmed.length;
-    for (const node of textNodes) {
-      const text = node.nodeValue;
-      const lower = text.toLowerCase();
-      let start = 0;
-      let matchIdx = lower.indexOf(lowerQuery, start);
-      if (matchIdx === -1) continue;
-
-      const frag = document.createDocumentFragment();
-      while (matchIdx !== -1) {
-        if (matchIdx > start) {
-          frag.appendChild(document.createTextNode(text.slice(start, matchIdx)));
+        const remaining = MAX_SEARCH_HITS - searchHits.length;
+        if (remaining <= 0) {
+          searchHitsCapped = true;
+          break;
         }
-        const mark = document.createElement('mark');
-        mark.className = 'mdr-search-hit';
-        mark.textContent = text.slice(matchIdx, matchIdx + qLen);
-        frag.appendChild(mark);
-        searchHits.push(mark);
-        start = matchIdx + qLen;
-        matchIdx = lower.indexOf(lowerQuery, start);
+
+        const offsets = findMatchOffsets(text, lower, trimmed, lowerQuery, remaining + 1);
+        for (let j = 0; j < offsets.length; j++) {
+          if (searchHits.length >= MAX_SEARCH_HITS) {
+            searchHitsCapped = true;
+            break;
+          }
+          const [start, end] = offsets[j];
+          const hit = { node, start, end, range: null };
+          if (highlightedCount < MAX_HIGHLIGHT_RANGES) {
+            const range = document.createRange();
+            range.setStart(node, start);
+            range.setEnd(node, end);
+            hit.range = range;
+            allHighlight.add(range);
+            highlightedCount++;
+          }
+          searchHits.push(hit);
+        }
+        if (searchHitsCapped) break;
       }
-      if (start < text.length) {
-        frag.appendChild(document.createTextNode(text.slice(start)));
+
+      if (highlightedCount > 0) {
+        CSS.highlights.set(SEARCH_HIT_HIGHLIGHT, allHighlight);
       }
-      node.parentNode?.replaceChild(frag, node);
+    } else {
+      for (let i = 0; i < textNodes.length; i++) {
+        const node = textNodes[i];
+        const text = node.nodeValue;
+        const lower = text.toLowerCase();
+        if (!lower.includes(lowerQuery)) continue;
+
+        const remaining = MAX_FALLBACK_MARKS - searchHits.length;
+        if (remaining <= 0) {
+          searchHitsCapped = true;
+          break;
+        }
+
+        const offsets = findMatchOffsets(text, lower, trimmed, lowerQuery, remaining + 1);
+        if (!offsets.length) continue;
+
+        const frag = document.createDocumentFragment();
+        let cursor = 0;
+        for (let j = 0; j < offsets.length; j++) {
+          if (searchHits.length >= MAX_FALLBACK_MARKS) {
+            searchHitsCapped = true;
+            break;
+          }
+          const [start, end] = offsets[j];
+          if (start > cursor) {
+            frag.appendChild(document.createTextNode(text.slice(cursor, start)));
+          }
+          const mark = document.createElement('mark');
+          mark.className = 'mdr-search-hit';
+          mark.textContent = text.slice(start, end);
+          frag.appendChild(mark);
+          searchHits.push(mark);
+          fallbackMarks.push(mark);
+          cursor = end;
+        }
+        if (cursor < text.length) {
+          frag.appendChild(document.createTextNode(text.slice(cursor)));
+        }
+        node.parentNode?.replaceChild(frag, node);
+        if (searchHitsCapped) break;
+      }
     }
 
     if (searchHits.length > 0) {
-      setActiveHit(0, true);
+      setActiveHit(0, autoScroll && !showRaw);
     } else {
       searchCountEl.textContent = '0 matches';
     }
@@ -771,6 +975,9 @@ export function createReaderApp(rootEl, options = {}) {
   }
 
   function closeSearch() {
+    clearTimeout(searchDebounce);
+    searchDebounce = null;
+    lastSearchQuery = '';
     searchOpen = false;
     searchBox.hidden = true;
     searchToggleBtn.classList.remove('is-active');
@@ -779,6 +986,9 @@ export function createReaderApp(rootEl, options = {}) {
     searchMeta.hidden = true;
     clearSearchHighlights();
     filterTocByQuery('');
+    if (sidebarTab === 'files') {
+      renderFileTree('');
+    }
     applyTocVisibility();
   }
 
@@ -788,9 +998,91 @@ export function createReaderApp(rootEl, options = {}) {
     docStatsEl.textContent = words ? `${words.toLocaleString()} words · ${mins} min read` : '';
   }
 
+  function releaseTocLock() {
+    clearTimeout(tocScrollEndTimer);
+    tocScrollEndTimer = null;
+    isTocProgrammaticScroll = false;
+    tocClickLockId = null;
+  }
+
+  function setActiveTocLink(id) {
+    if (!id || id === activeTocId) return;
+    activeTocId = id;
+    let activeLink = null;
+    tocLinkMap.forEach((a, key) => {
+      const isMatch = key === id;
+      a.classList.toggle('is-active', isMatch);
+      if (isMatch) activeLink = a;
+    });
+    if (activeLink && !tocListEl.hidden) {
+      const listRect = tocListEl.getBoundingClientRect();
+      const linkRect = activeLink.getBoundingClientRect();
+      if (listRect.height > 0) {
+        if (linkRect.top < listRect.top + 8) {
+          tocListEl.scrollTop += linkRect.top - listRect.top - 16;
+        } else if (linkRect.bottom > listRect.bottom - 8) {
+          tocListEl.scrollTop += linkRect.bottom - listRect.bottom + 16;
+        }
+      }
+    }
+  }
+
+  function findActiveHeadingId() {
+    if (!tocHeadingEls.length || showRaw) return null;
+    const marker = tocMarkerOffset;
+    let lo = 0;
+    let hi = tocHeadingEls.length - 1;
+    let best = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (tocHeadingEls[mid].getBoundingClientRect().top <= marker) {
+        best = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return best >= 0 ? tocHeadingEls[best].id : tocHeadingEls[0].id;
+  }
+
+  function updateActiveHeading() {
+    if (tocClickLockId) {
+      setActiveTocLink(tocClickLockId);
+      return;
+    }
+    const id = findActiveHeadingId();
+    if (id) setActiveTocLink(id);
+  }
+
+  function scheduleScrollSpyUpdate() {
+    if (tocSpyRaf) return;
+    tocSpyRaf = requestAnimationFrame(() => {
+      tocSpyRaf = 0;
+      updateActiveHeading();
+    });
+  }
+
+  function scrollToHeading(target, id, behavior = 'smooth') {
+    if (!target || !id) return;
+    tocClickLockId = id;
+    isTocProgrammaticScroll = true;
+    clearTimeout(tocScrollEndTimer);
+    tocScrollEndTimer = setTimeout(() => {
+      isTocProgrammaticScroll = false;
+      tocScrollEndTimer = null;
+    }, 180);
+    setActiveTocLink(id);
+    target.scrollIntoView({ behavior, block: 'start' });
+    history.replaceState(null, '', `#${encodeURIComponent(id)}`);
+  }
+
   function buildToc(headings) {
     currentHeadings = headings;
+    releaseTocLock();
+    activeTocId = null;
     if (!headings.length) {
+      tocHeadingEls = [];
+      tocLinkMap = new Map();
       tocListEl.innerHTML = '<div class="mdr-toc-empty">No headings found</div>';
       applyTocVisibility();
       return;
@@ -807,31 +1099,18 @@ export function createReaderApp(rootEl, options = {}) {
   }
 
   function setupScrollSpy() {
-    if (scrollObserver) {
-      scrollObserver.disconnect();
-      scrollObserver = null;
-    }
-    const headingEls = Array.from(articleEl.querySelectorAll('h1[id], h2[id], h3[id], h4[id]'));
-    if (!headingEls.length) return;
-
-    const links = new Map();
-    tocListEl.querySelectorAll('.mdr-toc-link').forEach((a) => {
-      links.set(a.getAttribute('data-target'), a);
-    });
-
-    scrollObserver = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible.length) {
-          const id = visible[0].target.id;
-          links.forEach((a, key) => a.classList.toggle('is-active', key === id));
-        }
-      },
-      { rootMargin: '-72px 0px -70% 0px', threshold: [0, 1] }
+    tocHeadingEls = Array.from(
+      articleEl.querySelectorAll('h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]')
     );
-    headingEls.forEach((h) => scrollObserver.observe(h));
+    tocLinkMap = new Map();
+    tocListEl.querySelectorAll('.mdr-toc-link').forEach((a) => {
+      tocLinkMap.set(a.getAttribute('data-target'), a);
+    });
+    if (!tocHeadingEls.length) return;
+
+    const scrollMarginTop = parseFloat(getComputedStyle(tocHeadingEls[0]).scrollMarginTop) || 20;
+    tocMarkerOffset = scrollMarginTop + 20;
+    updateActiveHeading();
   }
 
   function enhanceTables() {
@@ -1101,16 +1380,16 @@ export function createReaderApp(rootEl, options = {}) {
     else openSearch(true);
   });
 
-  let searchDebounce = null;
   searchInput.addEventListener('input', () => {
+    searchClearBtn.hidden = !searchInput.value;
     clearTimeout(searchDebounce);
-    searchDebounce = setTimeout(() => runDocumentSearch(searchInput.value), 110);
+    searchDebounce = setTimeout(() => runDocumentSearch(searchInput.value), 180);
   });
 
   searchInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (searchHits.length > 0) {
+      if (searchInput.value === lastSearchQuery && searchHits.length > 0) {
         setActiveHit(activeHitIdx + (e.shiftKey ? -1 : 1), true);
       } else {
         runDocumentSearch(searchInput.value);
@@ -1214,8 +1493,7 @@ export function createReaderApp(rootEl, options = {}) {
     const id = link.getAttribute('data-target');
     const target = document.getElementById(id);
     if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      history.replaceState(null, '', `#${encodeURIComponent(id)}`);
+      scrollToHeading(target, id, 'smooth');
     }
   });
 
@@ -1282,6 +1560,17 @@ export function createReaderApp(rootEl, options = {}) {
     if (isScrubbing) {
       showSeekTip(ratio, scrollTop);
     }
+
+    if (isTocProgrammaticScroll) {
+      clearTimeout(tocScrollEndTimer);
+      tocScrollEndTimer = setTimeout(() => {
+        isTocProgrammaticScroll = false;
+        tocScrollEndTimer = null;
+      }, 160);
+    } else {
+      tocClickLockId = null;
+      scheduleScrollSpyUpdate();
+    }
   };
 
   const rebuildSeekTicks = () => {
@@ -1328,7 +1617,7 @@ export function createReaderApp(rootEl, options = {}) {
         tick.addEventListener('pointerdown', (e) => e.stopPropagation());
         tick.addEventListener('click', (e) => {
           e.stopPropagation();
-          h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          scrollToHeading(h, h.id, 'smooth');
         });
         frag.appendChild(tick);
       }
@@ -1354,6 +1643,7 @@ export function createReaderApp(rootEl, options = {}) {
   vscrollTrack.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    releaseTocLock();
     isScrubbing = true;
     vscrollEl.classList.add('is-scrubbing');
     document.body.classList.add('mdr-is-scrubbing');
@@ -1404,8 +1694,22 @@ export function createReaderApp(rootEl, options = {}) {
   vscrollTrack.addEventListener('pointerleave', hideSeekTip);
 
   window.addEventListener('scroll', updateScrollUI, { passive: true });
-  window.addEventListener('resize', rebuildSeekTicks, { passive: true });
+  window.addEventListener('scrollend', () => {
+    clearTimeout(tocScrollEndTimer);
+    tocScrollEndTimer = null;
+    isTocProgrammaticScroll = false;
+  }, { passive: true });
+  window.addEventListener('wheel', releaseTocLock, { passive: true });
+  window.addEventListener('touchstart', releaseTocLock, { passive: true });
+  window.addEventListener('resize', () => {
+    if (tocHeadingEls.length) {
+      const scrollMarginTop = parseFloat(getComputedStyle(tocHeadingEls[0]).scrollMarginTop) || 20;
+      tocMarkerOffset = scrollMarginTop + 20;
+    }
+    rebuildSeekTicks();
+  }, { passive: true });
   scrollTopBtn.addEventListener('click', () => {
+    releaseTocLock();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
@@ -1433,6 +1737,18 @@ export function createReaderApp(rootEl, options = {}) {
     const tag = e.target?.tagName?.toLowerCase();
     if (tag === 'input' || tag === 'textarea' || e.target?.isContentEditable) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+    if (
+      e.key === 'ArrowDown' ||
+      e.key === 'ArrowUp' ||
+      e.key === 'PageDown' ||
+      e.key === 'PageUp' ||
+      e.key === 'Home' ||
+      e.key === 'End' ||
+      e.key === ' '
+    ) {
+      releaseTocLock();
+    }
 
     if (e.key === 't' || e.key === 'T') {
       el('toggle-toc').click();
@@ -1521,14 +1837,25 @@ export function createReaderApp(rootEl, options = {}) {
     enhanceTables();
     buildToc(headings);
     if (searchOpen && searchInput.value.trim()) {
-      runDocumentSearch(searchInput.value);
+      runDocumentSearch(searchInput.value, { autoScroll: false });
     }
     updateProgress();
 
     // Scroll to hash if present
     if (window.location.hash && !meta.skipHashScroll) {
-      const target = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
-      if (target) target.scrollIntoView();
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      const target = document.getElementById(id);
+      if (target) {
+        tocClickLockId = id;
+        isTocProgrammaticScroll = true;
+        clearTimeout(tocScrollEndTimer);
+        tocScrollEndTimer = setTimeout(() => {
+          isTocProgrammaticScroll = false;
+          tocScrollEndTimer = null;
+        }, 180);
+        setActiveTocLink(id);
+        target.scrollIntoView();
+      }
     }
   }
 

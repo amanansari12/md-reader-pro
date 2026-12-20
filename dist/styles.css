@@ -856,6 +856,24 @@ body.mdr-is-scrubbing {
   display: none !important;
 }
 
+::highlight(mdr-search-hit) {
+  background-color: #fef08a;
+  color: #0f172a;
+}
+
+[data-mdr-theme="dark"]::highlight(mdr-search-hit),
+[data-mdr-theme="dark"] ::highlight(mdr-search-hit) {
+  background-color: rgba(250, 204, 21, 0.34);
+  color: #fef9c3;
+}
+
+::highlight(mdr-search-current),
+[data-mdr-theme="dark"]::highlight(mdr-search-current),
+[data-mdr-theme="dark"] ::highlight(mdr-search-current) {
+  background-color: #f97316;
+  color: #ffffff;
+}
+
 mark.mdr-search-hit {
   background: #fef08a;
   color: #0f172a;

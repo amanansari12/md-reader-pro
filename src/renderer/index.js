@@ -347,7 +347,8 @@ export function parseMarkdown(markdown, { baseUrl = '', assetMap = null } = {}) 
       'style',
     ],
     ALLOW_DATA_ATTR: true,
-    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel|file|data|blob|chrome-extension):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i,
+    ADD_URI_SAFE_ATTR: ['d', 'viewBox', 'preserveAspectRatio', 'transform'],
+    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel|file|data|blob|chrome-extension):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
   });
 
   return { html: sanitized, headings, blocks };

@@ -1,9 +1,9 @@
 import { Marked } from 'marked';
 import DOMPurify from 'dompurify';
 import hljs from 'highlight.js';
-import { createMathExtensions } from './math.js';
+import { createMathExtensions, extractPlainFromTokens } from './math.js';
 import { renderMermaidBlocks } from './mermaid.js';
-import { renderChartBlocks } from './charts.js';
+import { renderChartBlocks, destroyAllCharts } from './charts.js';
 import { injectKatexFonts } from './fonts.js';
 
 function escapeHtml(str) {
@@ -90,6 +90,7 @@ function decodeEntities(str) {
 // WeakMap storing raw Mermaid & Chart.js block sources outside DOM attributes
 // so DOMPurify never strips arrows (`-->`), quotes, or HTML-like syntax.
 const blockSourceMap = new WeakMap();
+const renderSeqMap = new WeakMap();
 
 export function getBlockSource(el) {
   if (!el) return '';
@@ -124,7 +125,9 @@ export function parseMarkdown(markdown, { baseUrl = '', assetMap = null } = {}) 
     renderer: {
       heading({ tokens, depth }) {
         const html = this.parser.parseInline(tokens);
-        const plain = decodeEntities(html.replace(/<[^>]+>/g, '').trim());
+        const plain =
+          extractPlainFromTokens(tokens) ||
+          decodeEntities(html.replace(/<[^>]+>/g, '').trim());
         const id = uniqueSlug(plain);
         headings.push({ id, text: plain, depth });
         return `<h${depth} id="${escapeHtml(id)}"><a class="mdr-heading-anchor" href="#${escapeHtml(id)}" aria-label="Link to ${escapeHtml(plain)}">#</a>${html}</h${depth}>\n`;
@@ -391,8 +394,14 @@ export function enhanceImages(root, { baseUrl = '', assetMap = null } = {}) {
  */
 export async function renderInto(container, markdown, options = {}) {
   injectKatexFonts();
+  const seq = (renderSeqMap.get(container) || 0) + 1;
+  renderSeqMap.set(container, seq);
+  const isCancelled = () => renderSeqMap.get(container) !== seq;
+
   const { isDark = false, baseUrl = '', assetMap = null } = options;
   const { html, headings, blocks } = parseMarkdown(markdown, { baseUrl, assetMap });
+
+  destroyAllCharts(container);
   container.innerHTML = html;
 
   // Bind raw Mermaid & Chart.js sources via WeakMap (immune to DOMPurify attribute filtering)
@@ -405,8 +414,8 @@ export async function renderInto(container, markdown, options = {}) {
 
   enhanceImages(container, { baseUrl, assetMap });
   renderChartBlocks(container, isDark, getBlockSource);
-  await renderMermaidBlocks(container, isDark, getBlockSource);
-  return { headings };
+  await renderMermaidBlocks(container, isDark, getBlockSource, isCancelled);
+  return { headings, stale: isCancelled() };
 }
 
 /**

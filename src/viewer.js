@@ -1,6 +1,12 @@
 import { createReaderApp } from './ui/app.js';
 import { SAMPLE_MARKDOWN } from './renderer/sample.js';
-import { buildTreeFromFileList } from './ui/directory.js';
+import {
+  buildTreeFromFileList,
+  isMarkdownFileName,
+  isImageFileName,
+  revokeAssetMap,
+  SKIP_DIRS,
+} from './ui/directory.js';
 
 const mount = document.getElementById('app');
 const fileInput = document.getElementById('file-input');
@@ -12,23 +18,30 @@ let assetMap = new Map();
 let editorOpen = false;
 let editorTextarea = null;
 let renderTimer = null;
+let pendingRequestedFile = new URLSearchParams(location.search).get('file') || '';
+let openedFromQuery = false;
 
-function revokeAssetMap() {
-  for (const url of assetMap.values()) {
-    URL.revokeObjectURL(url);
+function setViewerFileQuery(relPath) {
+  try {
+    const url = new URL(location.href);
+    if (relPath) {
+      url.searchParams.set('file', relPath);
+      url.hash = '';
+    } else {
+      url.searchParams.delete('file');
+    }
+    history.replaceState(null, '', url.href);
+  } catch {
+    // Ignore history errors
   }
-  assetMap.clear();
 }
 
 function isMarkdownFile(file) {
-  return /\.(md|markdown|mdown|mkd|mkdn|mdtxt|txt)$/i.test(file.name);
+  return isMarkdownFileName(file.name) || /\.txt$/i.test(file.name);
 }
 
 function isImageFile(file) {
-  return (
-    file.type.startsWith('image/') ||
-    /\.(png|jpe?g|gif|svg|webp|bmp|avif|ico)$/i.test(file.name)
-  );
+  return file.type.startsWith('image/') || isImageFileName(file.name);
 }
 
 async function handleFiles(fileList) {
@@ -40,7 +53,7 @@ async function handleFiles(fileList) {
 
   if (imgFiles.length > 0) {
     // Keep existing assets if only adding images, otherwise reset when loading a new md file
-    if (mdFiles.length > 0) revokeAssetMap();
+    if (mdFiles.length > 0) revokeAssetMap(assetMap);
     for (const img of imgFiles) {
       const rel = (img.webkitRelativePath || img.name).replace(/\\/g, '/');
       const url = URL.createObjectURL(img);
@@ -58,6 +71,8 @@ async function handleFiles(fileList) {
     const mdFile = mdFiles[0];
     currentMarkdown = await mdFile.text();
     currentTitle = mdFile.name;
+    pendingRequestedFile = '';
+    setViewerFileQuery('');
     if (editorTextarea) editorTextarea.value = currentMarkdown;
     await app.render(currentMarkdown, {
       title: currentTitle,
@@ -130,7 +145,17 @@ const app = createReaderApp(mount, {
     currentMarkdown = md;
     currentTitle = meta.name || currentTitle;
     if (meta.assetMap) assetMap = meta.assetMap;
+    if (meta.path) {
+      pendingRequestedFile = '';
+      setViewerFileQuery(meta.path);
+    }
     if (editorTextarea) editorTextarea.value = md;
+  },
+  async onDirectoryReady() {
+    if (!pendingRequestedFile) return;
+    const target = pendingRequestedFile;
+    pendingRequestedFile = '';
+    openedFromQuery = await app.openFileByPath(target, { scrollTop: false });
   },
 });
 
@@ -139,37 +164,48 @@ fileInput.addEventListener('change', (e) => {
 });
 
 // Recursively read dropped folders (supports local images in subfolders!)
-async function readEntryFiles(entry, prefix = '') {
+async function readEntryFiles(entry, prefix = '', state = { seen: 0, max: 2500 }) {
+  if (state.seen >= state.max) return [];
   if (entry.isFile) {
+    state.seen++;
     return new Promise((resolve) => {
-      entry.file((file) => {
-        Object.defineProperty(file, 'webkitRelativePath', {
-          value: prefix ? `${prefix}/${file.name}` : file.name,
-          configurable: true,
-        });
-        resolve([file]);
-      });
+      entry.file(
+        (file) => {
+          Object.defineProperty(file, 'webkitRelativePath', {
+            value: prefix ? `${prefix}/${file.name}` : file.name,
+            configurable: true,
+          });
+          resolve([file]);
+        },
+        () => resolve([])
+      );
     });
   }
   if (entry.isDirectory) {
+    if (SKIP_DIRS.has(entry.name)) return [];
     const reader = entry.createReader();
     const collected = [];
     const readBatch = () =>
       new Promise((resolve) => {
-        reader.readEntries(async (entries) => {
-          if (!entries.length) {
-            resolve(collected);
-            return;
-          }
-          for (const child of entries) {
-            const sub = await readEntryFiles(
-              child,
-              prefix ? `${prefix}/${entry.name}` : entry.name
-            );
-            collected.push(...sub);
-          }
-          resolve(await readBatch());
-        });
+        reader.readEntries(
+          async (entries) => {
+            if (!entries.length || state.seen >= state.max) {
+              resolve(collected);
+              return;
+            }
+            for (const child of entries) {
+              if (state.seen >= state.max) break;
+              const sub = await readEntryFiles(
+                child,
+                prefix ? `${prefix}/${entry.name}` : entry.name,
+                state
+              );
+              collected.push(...sub);
+            }
+            resolve(await readBatch());
+          },
+          () => resolve(collected)
+        );
       });
     return readBatch();
   }
@@ -203,18 +239,21 @@ window.addEventListener('drop', async (e) => {
 
   if (entries.length > 0 && entries.some((en) => en.isDirectory)) {
     const allFiles = [];
+    const walkState = { seen: 0, max: 2500 };
     for (const entry of entries) {
-      allFiles.push(...(await readEntryFiles(entry)));
+      allFiles.push(...(await readEntryFiles(entry, '', walkState)));
     }
     const dir = buildTreeFromFileList(allFiles, assetMap);
     await app.setDirectory(dir, true);
-    const mdFile = allFiles.find(isMarkdownFile);
+    const mdFile = allFiles.find((f) => isMarkdownFileName(f.name)) || allFiles.find(isMarkdownFile);
     if (mdFile) {
       const rel = (mdFile.webkitRelativePath || mdFile.name).replace(/\\/g, '/');
       const parts = rel.split('/').filter(Boolean);
       const relTrimmed = parts.length > 1 ? parts.slice(1).join('/') : parts[0];
       currentMarkdown = await mdFile.text();
       currentTitle = mdFile.name;
+      pendingRequestedFile = '';
+      setViewerFileQuery(relTrimmed);
       if (editorTextarea) editorTextarea.value = currentMarkdown;
       await app.render(currentMarkdown, {
         title: currentTitle,
@@ -232,11 +271,14 @@ window.addEventListener('drop', async (e) => {
 // Boot viewer
 (async () => {
   await app.init();
-  await app.render(currentMarkdown, {
-    title: currentTitle,
-    assetMap,
-    baseUrl: '',
-  });
-  // Silently restore previously granted folder handle (no prompt if already granted)
+  // Silently restore previously granted folder handle (no prompt if already granted).
+  // If ?file=... is present (e.g. duplicated or refreshed tab), onDirectoryReady opens it.
   await app.restoreSavedDirectory();
+  if (!openedFromQuery) {
+    await app.render(currentMarkdown, {
+      title: currentTitle,
+      assetMap,
+      baseUrl: '',
+    });
+  }
 })();

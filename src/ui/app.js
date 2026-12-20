@@ -29,6 +29,14 @@ const CHART_TYPES = [
   { id: 'radar', label: 'Radar' },
 ];
 
+function safeDecodeURIComponent(str) {
+  try {
+    return decodeURIComponent(str);
+  } catch {
+    return String(str ?? '');
+  }
+}
+
 function escapeHtml(str) {
   return String(str)
     .replace(/&/g, '&amp;')
@@ -89,6 +97,7 @@ export async function loadSettings() {
     tocOpen: true,
     sidebarTab: 'toc',
     autoReload: false,
+    autoReloadMs: 2000,
   };
   try {
     if (typeof chrome !== 'undefined' && chrome.storage?.local) {
@@ -167,6 +176,7 @@ export function createReaderApp(rootEl, options = {}) {
     onToggleAutoReload = null,
     onFileSelect = null,
     onOpenFolder = null,
+    onDirectoryReady = null,
     showAutoReload = false,
   } = options;
 
@@ -175,11 +185,13 @@ export function createReaderApp(rootEl, options = {}) {
   let currentAssetMap = options.assetMap || null;
   let currentHeadings = [];
   let settings = {
-    theme: 'system',
+    theme: 'dark',
     width: 'standard',
     tocOpen: true,
     autoReload: false,
+    autoReloadMs: 2000,
   };
+  let renderSeq = 0;
   let showRaw = false;
   let activeChartPanels = []; // Track open table charts for theme re-render
   let tocHeadingEls = [];
@@ -462,11 +474,19 @@ export function createReaderApp(rootEl, options = {}) {
     return filtered;
   }
 
+  function canRefreshDir() {
+    return (
+      dirState?.sourceType === 'handle' ||
+      (Boolean(onOpenFolder) &&
+        (dirState?.sourceType === 'file-url' || dirState?.sourceType === 'saved-file-url'))
+    );
+  }
+
   function renderFileTree(query = '') {
     if (!dirState || !dirState.children || !dirState.children.length) {
       filesRootEl.textContent = dirState?.rootName || pendingHandle?.name || 'No folder open';
       filesRootEl.title = dirState?.rootName || pendingHandle?.name || 'No folder open';
-      refreshDirBtn.hidden = !(dirState?.sourceType === 'handle' || dirState?.sourceType === 'file-url');
+      refreshDirBtn.hidden = !canRefreshDir();
       clearDirBtn.hidden = !(dirState || pendingHandle);
 
       if (!dirState && pendingHandle) {
@@ -493,7 +513,7 @@ export function createReaderApp(rootEl, options = {}) {
 
     filesRootEl.textContent = `${dirState.rootName} (${dirState.fileCount})`;
     filesRootEl.title = dirState.rootName;
-    refreshDirBtn.hidden = !(dirState.sourceType === 'handle' || dirState.sourceType === 'file-url');
+    refreshDirBtn.hidden = !canRefreshDir();
     clearDirBtn.hidden = false;
 
     const q = query.trim().toLowerCase();
@@ -524,48 +544,16 @@ export function createReaderApp(rootEl, options = {}) {
           const key = node.url || node.path;
           const isActive =
             key === activeFileKey ||
-            (activeFileKey && node.url && decodeURIComponent(node.url) === decodeURIComponent(activeFileKey));
+            (activeFileKey &&
+              node.url &&
+              safeDecodeURIComponent(node.url) === safeDecodeURIComponent(activeFileKey));
           const row = document.createElement('button');
           row.type = 'button';
           row.className = `mdr-tree-item mdr-tree-file${isActive ? ' is-active' : ''}`;
           row.style.paddingLeft = `${22 + depth * 14}px`;
           row.title = node.path;
           row.innerHTML = `<svg class="mdr-tree-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><span class="mdr-tree-label">${escapeHtml(node.name)}</span>`;
-          row.addEventListener('click', async () => {
-            try {
-              const md = await readTreeFile(node);
-              // If Chrome blocked fetching a saved file:// URL in-place, navigate directly
-              if (md === null && node.url) {
-                location.href = node.url;
-                return;
-              }
-              activeFileKey = key;
-              const nextBaseUrl = node.url || currentBaseUrl;
-              const nextAssetMap = dirState?.assetMap
-                ? scopedAssetMap(dirState.assetMap, node.path)
-                : null;
-              await renderDoc(md || '', {
-                title: node.name,
-                baseUrl: nextBaseUrl,
-                assetMap: nextAssetMap,
-                skipHashScroll: true,
-              });
-              onFileSelect?.(md || '', {
-                name: node.name,
-                path: node.path,
-                url: node.url || '',
-                assetMap: nextAssetMap,
-              });
-              renderFileTree(searchInput.value);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            } catch (err) {
-              if (node.url && node.url.startsWith('file://')) {
-                location.href = node.url;
-                return;
-              }
-              console.error('Failed to open file from sidebar:', err);
-            }
-          });
+          row.addEventListener('click', () => openTreeNode(node));
           frag.appendChild(row);
         }
       }
@@ -580,19 +568,115 @@ export function createReaderApp(rootEl, options = {}) {
     }
   }
 
+  function findFileNodeByPath(nodes, targetPath) {
+    const normTarget = String(targetPath || '').replace(/\\/g, '/').toLowerCase();
+    for (const node of nodes || []) {
+      if (node.kind === 'file') {
+        if (String(node.path || '').replace(/\\/g, '/').toLowerCase() === normTarget) {
+          return node;
+        }
+      } else if (node.children?.length) {
+        const found = findFileNodeByPath(node.children, targetPath);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  function expandAncestorsForActiveFile(nodes, parentPaths = []) {
+    if (!activeFileKey || !Array.isArray(nodes)) return false;
+    const activeDecoded = safeDecodeURIComponent(activeFileKey);
+    for (const node of nodes) {
+      if (node.kind === 'file') {
+        const key = node.url || node.path;
+        if (
+          key === activeFileKey ||
+          (node.url && safeDecodeURIComponent(node.url) === activeDecoded)
+        ) {
+          parentPaths.forEach((p) => expandedDirs.add(p));
+          return true;
+        }
+      } else if (node.children?.length) {
+        if (expandAncestorsForActiveFile(node.children, [...parentPaths, node.path])) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  async function openTreeNode(node, { scrollTop = true } = {}) {
+    if (!node) return false;
+    const key = node.url || node.path;
+
+    // In content mode on file:// pages, navigate natively so the browser URL bar,
+    // Duplicate Tab, Refresh, Back/Forward, and auto-reload all stay on the new file.
+    if (mode === 'content' && node.url && node.url.startsWith('file://')) {
+      const currentClean = location.href.split('#')[0];
+      if (safeDecodeURIComponent(node.url) === safeDecodeURIComponent(currentClean)) {
+        if (scrollTop) window.scrollTo({ top: 0, behavior: 'smooth' });
+        return true;
+      }
+      location.href = node.url;
+      return true;
+    }
+
+    try {
+      const md = await readTreeFile(node);
+      // If Chrome blocked fetching a saved file:// URL in-place, navigate directly
+      if (md === null && node.url) {
+        location.href = node.url;
+        return true;
+      }
+      activeFileKey = key;
+      const nextBaseUrl = node.url || currentBaseUrl;
+      const nextAssetMap = dirState?.assetMap
+        ? scopedAssetMap(dirState.assetMap, node.path)
+        : null;
+      await renderDoc(md || '', {
+        title: node.name,
+        baseUrl: nextBaseUrl,
+        assetMap: nextAssetMap,
+        skipHashScroll: true,
+      });
+      onFileSelect?.(md || '', {
+        name: node.name,
+        path: node.path,
+        url: node.url || '',
+        assetMap: nextAssetMap,
+      });
+      renderFileTree(searchInput.value);
+      if (scrollTop) window.scrollTo({ top: 0, behavior: 'smooth' });
+      return true;
+    } catch (err) {
+      if (node.url && node.url.startsWith('file://')) {
+        location.href = node.url;
+        return true;
+      }
+      console.error('Failed to open file from sidebar:', err);
+      return false;
+    }
+  }
+
   async function applyDirectory(nextDir, switchToFilesTab = true) {
     dirState = nextDir;
     if (nextDir) pendingHandle = null;
-    // Auto-expand top-level folders when tree is small
+    // Auto-expand top-level folders when tree is small, and always reveal the active file
     if (nextDir?.children && nextDir.children.length <= 12) {
       nextDir.children.forEach((n) => {
         if (n.kind === 'dir') expandedDirs.add(n.path);
       });
     }
+    if (nextDir?.children) {
+      expandAncestorsForActiveFile(nextDir.children);
+    }
     if (switchToFilesTab) {
       setSidebarTab('files');
     } else {
       renderFileTree(searchInput.value);
+    }
+    if (nextDir) {
+      await onDirectoryReady?.(nextDir);
     }
   }
 
@@ -669,8 +753,9 @@ export function createReaderApp(rootEl, options = {}) {
       const nextDir = await buildTreeFromDirectoryHandle(dirState.handle, dirState.assetMap);
       await applyDirectory(nextDir, false);
     } else if ((dirState.sourceType === 'file-url' || dirState.sourceType === 'saved-file-url') && onOpenFolder) {
-      const nextDir = await onOpenFolder('refresh');
+      const nextDir = await onOpenFolder('refresh', dirState);
       if (nextDir) {
+        if (!nextDir.rootUrl && nextDir.dirUrl) nextDir.rootUrl = nextDir.dirUrl;
         if (nextDir.rootUrl) await saveFileDirectoryMeta(nextDir);
         await applyDirectory(nextDir, false);
       }
@@ -738,7 +823,7 @@ export function createReaderApp(rootEl, options = {}) {
     const q = query.trim().toLowerCase();
     const links = tocListEl.querySelectorAll('.mdr-toc-link');
     links.forEach((link) => {
-      const text = (link.textContent || '').toLowerCase();
+      const text = (link.getAttribute('data-search-text') || link.textContent || '').toLowerCase();
       link.hidden = Boolean(q && !text.includes(q));
     });
   }
@@ -1076,6 +1161,32 @@ export function createReaderApp(rootEl, options = {}) {
     history.replaceState(null, '', `#${encodeURIComponent(id)}`);
   }
 
+  /**
+   * Clones sanitized heading contents for display inside TOC links or tooltips,
+   * removing anchor links and duplicate IDs and unwrapping nested <a> tags.
+   */
+  function cloneHeadingContent(headingEl) {
+    const frag = document.createDocumentFragment();
+    if (!headingEl) return { frag, hasMath: false, visibleText: '' };
+
+    const clone = headingEl.cloneNode(true);
+    clone.querySelectorAll('.mdr-heading-anchor').forEach((n) => n.remove());
+    clone.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+    // Unwrap nested links so we never nest <a> inside <a class="mdr-toc-link">
+    clone.querySelectorAll('a').forEach((a) => {
+      while (a.firstChild) a.parentNode.insertBefore(a.firstChild, a);
+      a.remove();
+    });
+
+    const hasMath = Boolean(clone.querySelector('.katex, .mdr-math-inline, .mdr-math-inline-display, .mdr-math-error'));
+    const textClone = clone.cloneNode(true);
+    textClone.querySelectorAll('.katex-mathml').forEach((n) => n.remove());
+    const visibleText = (textClone.textContent || '').replace(/\s+/g, ' ').trim();
+
+    while (clone.firstChild) frag.appendChild(clone.firstChild);
+    return { frag, hasMath, visibleText };
+  }
+
   function buildToc(headings) {
     currentHeadings = headings;
     releaseTocLock();
@@ -1088,12 +1199,40 @@ export function createReaderApp(rootEl, options = {}) {
       return;
     }
     const minDepth = Math.min(...headings.map((h) => h.depth));
-    tocListEl.innerHTML = headings
-      .map((h) => {
-        const level = Math.max(0, Math.min(4, h.depth - minDepth));
-        return `<a class="mdr-toc-link mdr-toc-l${level}" href="#${escapeHtml(h.id)}" data-target="${escapeHtml(h.id)}">${escapeHtml(h.text)}</a>`;
-      })
-      .join('');
+    const headingElMap = new Map();
+    articleEl
+      .querySelectorAll('h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]')
+      .forEach((el) => headingElMap.set(el.id, el));
+
+    const frag = document.createDocumentFragment();
+    for (const h of headings) {
+      const level = Math.max(0, Math.min(4, h.depth - minDepth));
+      const a = document.createElement('a');
+      a.className = `mdr-toc-link mdr-toc-l${level}`;
+      a.href = `#${h.id}`;
+      a.setAttribute('data-target', h.id);
+      a.title = h.text;
+
+      const sourceEl = headingElMap.get(h.id);
+      if (sourceEl) {
+        const { frag: content, hasMath, visibleText } = cloneHeadingContent(sourceEl);
+        if (hasMath) a.classList.add('has-math');
+        a.appendChild(content);
+        const searchParts = [h.text];
+        if (visibleText && visibleText.toLowerCase() !== h.text.toLowerCase()) {
+          searchParts.push(visibleText);
+        }
+        a.setAttribute('data-search-text', searchParts.join(' '));
+      } else {
+        a.textContent = h.text;
+        a.setAttribute('data-search-text', h.text);
+      }
+
+      frag.appendChild(a);
+    }
+
+    tocListEl.innerHTML = '';
+    tocListEl.appendChild(frag);
     applyTocVisibility();
     setupScrollSpy();
   }
@@ -1504,21 +1643,32 @@ export function createReaderApp(rootEl, options = {}) {
   let thumbH = 36;
   let tickRaf = 0;
 
-  const getActiveSectionLabel = (scrollTop) => {
-    if (showRaw || !tickEntries.length) return '';
+  const getActiveSectionEntry = (scrollTop) => {
+    if (showRaw || !tickEntries.length) return null;
     const marker = scrollTop + window.innerHeight * 0.25;
-    let label = tickEntries[0].text;
+    let entry = tickEntries[0];
     for (const item of tickEntries) {
-      if (item.top <= marker) label = item.text;
+      if (item.top <= marker) entry = item;
       else break;
     }
-    return label;
+    return entry;
   };
 
   const showSeekTip = (ratio, scrollTop) => {
     const pct = Math.round(ratio * 100);
-    const label = getActiveSectionLabel(scrollTop);
-    vscrollTip.textContent = label ? `${pct}% · ${label}` : `${pct}%`;
+    const entry = getActiveSectionEntry(scrollTop);
+    vscrollTip.innerHTML = '';
+    if (entry?.el) {
+      const pctSpan = document.createElement('span');
+      pctSpan.textContent = `${pct}% · `;
+      vscrollTip.appendChild(pctSpan);
+      const { frag } = cloneHeadingContent(entry.el);
+      vscrollTip.appendChild(frag);
+    } else if (entry?.text) {
+      vscrollTip.textContent = `${pct}% · ${entry.text}`;
+    } else {
+      vscrollTip.textContent = `${pct}%`;
+    }
     const trackH = vscrollTrack.clientHeight;
     const travel = Math.max(1, trackH - thumbH);
     const centerY = ratio * travel + thumbH / 2;
@@ -1599,11 +1749,15 @@ export function createReaderApp(rootEl, options = {}) {
         headingEls = headingEls.slice(0, 36);
       }
 
+      const headingTextMap = new Map(currentHeadings.map((h) => [h.id, h.text]));
       const frag = document.createDocumentFragment();
       for (const h of headingEls) {
         const rect = h.getBoundingClientRect();
         const top = rect.top + (window.scrollY || document.documentElement.scrollTop);
-        const text = (h.textContent || '').replace(/^#\s*/, '').trim();
+        const text =
+          headingTextMap.get(h.id) ||
+          cloneHeadingContent(h).visibleText ||
+          (h.textContent || '').replace(/^#\s*/, '').trim();
         const ratio = Math.min(1, Math.max(0, top / docHeight));
         const depth = Number(h.tagName.slice(1)) || 2;
         tickEntries.push({ el: h, top, text, ratio, depth });
@@ -1816,6 +1970,7 @@ export function createReaderApp(rootEl, options = {}) {
   }
 
   async function renderDoc(markdown, meta = {}) {
+    const seq = ++renderSeq;
     currentMarkdown = markdown || '';
     if (meta.title !== undefined) {
       docTitleEl.textContent = meta.title;
@@ -1829,11 +1984,12 @@ export function createReaderApp(rootEl, options = {}) {
     updateStats(currentMarkdown);
 
     const isDark = resolveIsDark(settings.theme);
-    const { headings } = await renderInto(articleEl, currentMarkdown, {
+    const { headings, stale } = await renderInto(articleEl, currentMarkdown, {
       isDark,
       baseUrl: currentBaseUrl,
       assetMap: currentAssetMap,
     });
+    if (stale || seq !== renderSeq) return;
     enhanceTables();
     buildToc(headings);
     if (searchOpen && searchInput.value.trim()) {
@@ -1843,7 +1999,7 @@ export function createReaderApp(rootEl, options = {}) {
 
     // Scroll to hash if present
     if (window.location.hash && !meta.skipHashScroll) {
-      const id = decodeURIComponent(window.location.hash.slice(1));
+      const id = safeDecodeURIComponent(window.location.hash.slice(1));
       const target = document.getElementById(id);
       if (target) {
         tocClickLockId = id;
@@ -1864,7 +2020,7 @@ export function createReaderApp(rootEl, options = {}) {
 
   return {
     editorPane,
-      async init() {
+    async init() {
       settings = await loadSettings();
       applyTheme();
       applyWidth();
@@ -1887,6 +2043,14 @@ export function createReaderApp(rootEl, options = {}) {
     },
     openFolder() {
       return openFolderPicker();
+    },
+    async openFileByPath(relPath, opts = {}) {
+      if (!dirState?.children || !relPath) return false;
+      const node = findFileNodeByPath(dirState.children, relPath);
+      if (!node) return false;
+      activeFileKey = node.url || node.path;
+      expandAncestorsForActiveFile(dirState.children);
+      return openTreeNode(node, opts);
     },
     restoreSavedDirectory,
     getSettings() {

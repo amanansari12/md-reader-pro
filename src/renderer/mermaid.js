@@ -48,13 +48,14 @@ function escapeHtml(str) {
 /**
  * Renders all .mdr-mermaid-host elements inside root using Mermaid.
  */
-export async function renderMermaidBlocks(root, isDark, getSource) {
+export async function renderMermaidBlocks(root, isDark, getSource, isCancelled = null) {
   const hosts = root.querySelectorAll('.mdr-mermaid-host');
   if (!hosts.length) return;
 
   ensureMermaid(isDark);
 
   for (const host of hosts) {
+    if (isCancelled?.()) return;
     const code = getSource ? getSource(host) : host.getAttribute('data-source') || '';
     const canvas = host.querySelector('.mdr-mermaid-canvas');
     if (!canvas || !code.trim()) continue;
@@ -62,6 +63,11 @@ export async function renderMermaidBlocks(root, isDark, getSource) {
     const id = `mdr-mermaid-${++renderCounter}-${Date.now()}`;
     try {
       const { svg } = await mermaid.render(id, code);
+      if (isCancelled?.()) {
+        const orphan = document.getElementById(`d${id}`) || document.getElementById(id);
+        if (orphan) orphan.remove();
+        return;
+      }
       canvas.innerHTML = svg;
       host.classList.remove('mdr-diagram-error');
       const errBox = host.querySelector('.mdr-diagram-error-msg');
@@ -70,6 +76,7 @@ export async function renderMermaidBlocks(root, isDark, getSource) {
       // Clean up any orphaned Mermaid temp element on error
       const orphan = document.getElementById(`d${id}`) || document.getElementById(id);
       if (orphan) orphan.remove();
+      if (isCancelled?.()) return;
 
       host.classList.add('mdr-diagram-error');
       canvas.innerHTML = `<div class="mdr-diagram-error-msg"><strong>Mermaid error:</strong> ${escapeHtml(err?.message || String(err))}<pre><code>${escapeHtml(code)}</code></pre></div>`;

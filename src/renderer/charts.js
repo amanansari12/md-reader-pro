@@ -119,10 +119,13 @@ function buildThemeOptions(type, isDark) {
   return base;
 }
 
-function deepMerge(target, source) {
+const UNSAFE_MERGE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function deepMerge(target, source) {
   const out = { ...target };
   if (!source || typeof source !== 'object') return out;
   for (const [key, val] of Object.entries(source)) {
+    if (UNSAFE_MERGE_KEYS.has(key)) continue;
     if (
       val &&
       typeof val === 'object' &&

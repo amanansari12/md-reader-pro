@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Marked } from 'marked';
-import { createMathExtensions } from '../src/renderer/math.js';
-import { parseNumericCell } from '../src/renderer/charts.js';
-import { isMarkdownFileName, isImageFileName, scopedAssetMap, parseChromeDirHtml, inferFileRootUrl } from '../src/ui/directory.js';
+import { createMathExtensions, extractPlainFromTokens } from '../src/renderer/math.js';
+import { parseNumericCell, deepMerge } from '../src/renderer/charts.js';
+import { isMarkdownFileName, isImageFileName, scopedAssetMap, parseChromeDirHtml, inferFileRootUrl, SKIP_DIRS } from '../src/ui/directory.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -169,6 +169,38 @@ test('MV3 HTML pages contain no inline scripts', () => {
     const inlineScripts = html.match(/<script(?![^>]*src=)[^>]*>/gi) || [];
     assert.equal(inlineScripts.length, 0, `${page} has inline <script>`);
   }
+});
+
+// 6. Regression tests for hardening & fixes
+test('deepMerge blocks prototype pollution keys', () => {
+  const malicious = JSON.parse('{"__proto__":{"polluted":true},"constructor":{"prototype":{"bad":true}},"ok":1}');
+  const merged = deepMerge({ base: true }, malicious);
+  assert.equal(merged.base, true);
+  assert.equal(merged.ok, 1);
+  assert.equal(({}).polluted, undefined);
+  assert.equal(({}).bad, undefined);
+});
+
+test('manifest match patterns stay consistent across protocols and SKIP_DIRS is exported', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(DIST, 'manifest.json'), 'utf8'));
+  const matches = manifest.content_scripts[0].matches;
+  for (const proto of ['file://', 'http://', 'https://']) {
+    for (const ext of ['.md', '.MD', '.Md', '.markdown', '.Markdown', '.MARKDOWN', '.mkdn', '.mdtxt']) {
+      assert.ok(matches.includes(`${proto}*/*${ext}`), `Missing match pattern for ${proto}*/*${ext}`);
+    }
+  }
+  assert.ok(SKIP_DIRS.has('node_modules'));
+  assert.ok(SKIP_DIRS.has('.git'));
+});
+
+test('extractPlainFromTokens extracts clean heading text for LaTeX formulas', () => {
+  const tokens = marked.lexer('## Euler $e^{i\\pi} + 1 = 0$ & \\(E = mc^2\\) with `O(n)`');
+  const heading = tokens.find((t) => t.type === 'heading');
+  assert.ok(heading);
+  assert.equal(extractPlainFromTokens(heading.tokens), 'Euler e^{i\\pi} + 1 = 0 & E = mc^2 with O(n)');
+
+  const linkHeading = marked.lexer('### [Formula $$x^2$$](#ref)')[0];
+  assert.equal(extractPlainFromTokens(linkHeading.tokens), 'Formula x^2');
 });
 
 console.log(`\nAll ${passed} smoke tests passed!`);

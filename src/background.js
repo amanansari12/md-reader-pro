@@ -23,14 +23,6 @@ chrome.runtime.onInstalled.addListener(async () => {
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === 'OPEN_VIEWER') {
-    const query = message.sample ? '?sample=1' : '';
-    const url = chrome.runtime.getURL(`viewer.html${query}`);
-    chrome.tabs.create({ url });
-    sendResponse({ ok: true });
-    return true;
-  }
-
   if (message?.type === 'FETCH_LOCAL_URL' && typeof message.url === 'string') {
     if (!message.url.startsWith('file://')) {
       sendResponse({ ok: false, error: 'Not a file URL' });

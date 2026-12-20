@@ -11,6 +11,41 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function decodeBasicEntities(str) {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+}
+
+/**
+ * Extracts clean plain text from Marked inline tokens without duplicating
+ * KaTeX MathML + HTML output.
+ */
+export function extractPlainFromTokens(tokens) {
+  if (!Array.isArray(tokens)) return '';
+  let out = '';
+  for (const token of tokens) {
+    if (!token) continue;
+    if (token.type?.startsWith('math')) {
+      out += token.text || '';
+    } else if (token.type === 'codespan' || token.type === 'escape' || token.type === 'image') {
+      out += token.text || '';
+    } else if (token.type === 'br') {
+      out += ' ';
+    } else if (Array.isArray(token.tokens)) {
+      out += extractPlainFromTokens(token.tokens);
+    } else if (typeof token.text === 'string') {
+      out += token.text;
+    } else if (typeof token.raw === 'string') {
+      out += token.raw.replace(/<[^>]+>/g, '');
+    }
+  }
+  return decodeBasicEntities(out.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
+}
+
 /**
  * Finds the next occurrence of a marker that sits at the start of a line
  * (preceded by start-of-string or newline, with at most 3 leading spaces).
@@ -66,14 +101,6 @@ export function createMathExtensions() {
           type: 'mathBlockDollar',
           raw: match[0],
           text: match[1].trim(),
-        };
-      }
-      const multi = /^ {0,3}\$\$[ \t]*\n([\s\S]*?)\n {0,3}\$\$[ \t]*(?:\n+|$)/.exec(src);
-      if (multi) {
-        return {
-          type: 'mathBlockDollar',
-          raw: multi[0],
-          text: multi[1].trim(),
         };
       }
       return undefined;

@@ -84,6 +84,9 @@ async function boot() {
   }
 
   const fileName = getFileNameFromUrl();
+  let currentUrl = location.href;
+  let currentTitle = fileName;
+  let reloadMs = 2000;
   let lastText = rawMd;
   let reloadTimer = null;
 
@@ -95,12 +98,24 @@ async function boot() {
 
   const isLocalFile = location.protocol === 'file:';
 
+  const buildReloadUrl = (base) => {
+    const clean = base.split('#')[0];
+    try {
+      const url = new URL(clean);
+      url.searchParams.set('mdr_ts', String(Date.now()));
+      return url.href;
+    } catch {
+      const sep = clean.includes('?') ? '&' : '?';
+      return `${clean}${sep}mdr_ts=${Date.now()}`;
+    }
+  };
+
   const startAutoReload = () => {
     stopAutoReload();
     if (!isLocalFile) return;
     reloadTimer = setInterval(async () => {
       try {
-        const res = await fetch(`${location.href.split('#')[0]}?mdr_ts=${Date.now()}`, {
+        const res = await fetch(buildReloadUrl(currentUrl), {
           cache: 'no-store',
         });
         if (!res.ok && res.status !== 0) return;
@@ -109,8 +124,9 @@ async function boot() {
           lastText = fresh;
           const scrollY = window.scrollY;
           await app.render(fresh, {
-            title: fileName,
-            baseUrl: location.href,
+            title: currentTitle,
+            baseUrl: currentUrl,
+            activeFileKey: currentUrl,
             skipHashScroll: true,
           });
           window.scrollTo({ top: scrollY });
@@ -118,7 +134,7 @@ async function boot() {
       } catch {
         // Ignore transient read errors while editors save atomically
       }
-    }, 2000);
+    }, reloadMs);
   };
 
   const stopAutoReload = () => {
@@ -137,21 +153,26 @@ async function boot() {
       if (active) startAutoReload();
       else stopAutoReload();
     },
-    onOpenFolder(reason) {
+    onOpenFolder(reason, currentDir) {
       if (reason === 'refresh' && isLocalFile) {
-        return tryLoadFileDirectory(location.href);
+        return tryLoadFileDirectory(currentDir?.rootUrl || currentUrl);
       }
       return null;
     },
     onFileSelect(md, meta) {
       lastText = md;
       if (meta?.url) {
+        currentUrl = meta.url;
+        currentTitle = meta.name || currentTitle;
         app.setActiveFile(meta.url);
       }
     },
   });
 
   const settings = await app.init();
+  if (typeof settings.autoReloadMs === 'number' && settings.autoReloadMs >= 500) {
+    reloadMs = settings.autoReloadMs;
+  }
   await app.render(rawMd, {
     title: fileName,
     baseUrl: location.href,
@@ -159,21 +180,36 @@ async function boot() {
   });
 
   // Auto-restore saved file:// folder tree immediately (zero prompts across reloads!),
-  // and silently scan sibling directory if allowed by Chrome.
+  // and silently scan sibling directory if allowed by Chrome (without overwriting a broader saved parent tree).
   if (isLocalFile) {
+    const safeLower = (url) => {
+      try {
+        return decodeURIComponent(url).toLowerCase();
+      } catch {
+        return String(url || '').toLowerCase();
+      }
+    };
+    let savedDir = null;
     loadSavedFileDirectoryFor(location.href)
       .then((saved) => {
+        savedDir = saved;
         if (saved) {
           app.setDirectory(saved, false);
         }
-        return tryLoadFileDirectory(location.href);
+        return tryLoadFileDirectory(saved?.rootUrl || location.href);
       })
       .then((fresh) => {
-        if (fresh) {
-          fresh.rootUrl = fresh.dirUrl;
-          saveFileDirectoryMeta(fresh);
-          app.setDirectory(fresh, false);
+        if (!fresh) return;
+        fresh.rootUrl = fresh.dirUrl;
+        if (
+          savedDir?.rootUrl &&
+          safeLower(fresh.rootUrl).startsWith(safeLower(savedDir.rootUrl)) &&
+          safeLower(fresh.rootUrl).length > safeLower(savedDir.rootUrl).length
+        ) {
+          return;
         }
+        saveFileDirectoryMeta(fresh);
+        app.setDirectory(fresh, false);
       })
       .catch(() => {});
   }

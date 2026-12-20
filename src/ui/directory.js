@@ -4,7 +4,7 @@
 //   2. Native <input type="file" webkitdirectory multiple> on any page (including file://)
 //   3. Automatic sibling directory listing on file:// pages when Chrome allows fetch()
 
-const SKIP_DIRS = new Set([
+export const SKIP_DIRS = new Set([
   'node_modules',
   '.git',
   '.svn',
@@ -73,7 +73,7 @@ function insertPath(rootChildren, relPath, leafMeta) {
   }
 }
 
-function revokeAssetMap(map) {
+export function revokeAssetMap(map) {
   if (!map) return;
   for (const url of map.values()) {
     try {
@@ -549,9 +549,14 @@ export async function tryLoadFileDirectory(fileUrl) {
     return null;
   }
 
-  const rootName = decodeURIComponent(
-    dirUrl.replace(/\/+$/, '').split('/').pop() || 'Folder'
-  );
+  let rootName = 'Folder';
+  try {
+    rootName = decodeURIComponent(
+      dirUrl.replace(/\/+$/, '').split('/').pop() || 'Folder'
+    );
+  } catch {
+    rootName = dirUrl.replace(/\/+$/, '').split('/').pop() || 'Folder';
+  }
 
   const visited = new Set();
   const rootChildren = [];

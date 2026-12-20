@@ -27,6 +27,11 @@
   --mdr-success: #059669;
   --mdr-danger: #dc2626;
   --mdr-danger-soft: #fef2f2;
+  --mdr-scroll-thumb: rgba(15, 23, 42, 0.22);
+  --mdr-scroll-thumb-hover: rgba(15, 23, 42, 0.38);
+  --mdr-scroll-thumb-active: rgba(37, 99, 235, 0.58);
+  --mdr-sidebar-bg: var(--mdr-surface);
+  --mdr-bg-mica: var(--mdr-bg);
   color-scheme: light;
 }
 
@@ -86,18 +91,6 @@ body.mdr-active {
 html.mdr-active {
   overflow-y: auto;
   scroll-behavior: smooth;
-}
-
-/* Minimalistic floating pill scrollbars (main screen + inner panes).
-   Note: Intentionally omits `scrollbar-width` / `scrollbar-color` because
-   Chrome 121+ disables `::-webkit-scrollbar` styling when those are set. */
-:root,
-[data-mdr-theme="light"] {
-  --mdr-scroll-thumb: rgba(15, 23, 42, 0.22);
-  --mdr-scroll-thumb-hover: rgba(15, 23, 42, 0.38);
-  --mdr-scroll-thumb-active: rgba(37, 99, 235, 0.58);
-  --mdr-sidebar-bg: var(--mdr-surface);
-  --mdr-bg-mica: var(--mdr-bg);
 }
 
 /* Hide native main viewport scrollbar (replaced by custom right-edge vertical seekbar).
@@ -345,6 +338,18 @@ body.mdr-is-scrubbing {
   display: none !important;
 }
 
+.mdr-vscroll-tip .katex {
+  font-size: 0.94em;
+  line-height: 1.2;
+}
+
+.mdr-vscroll-tip .katex-display,
+.mdr-vscroll-tip .mdr-math-inline-display {
+  display: inline-block;
+  margin: 0 !important;
+  vertical-align: middle;
+}
+
 /* Minimal floating scroll-to-top button (appears only after scrolling down) */
 .mdr-scroll-top {
   position: fixed;
@@ -413,13 +418,6 @@ body.mdr-is-scrubbing {
   background: var(--mdr-accent-soft);
   color: var(--mdr-accent);
   border-color: var(--mdr-accent);
-}
-
-.mdr-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
 }
 
 .mdr-brand-logo {
@@ -585,45 +583,31 @@ body.mdr-is-scrubbing {
   border: 1px solid var(--mdr-border);
 }
 
-.mdr-icon-btn,
 .mdr-btn {
   appearance: none;
-  border: 1px solid transparent;
-  background: transparent;
+  border: 1px solid var(--mdr-border);
+  background: var(--mdr-surface);
   color: var(--mdr-text-secondary);
   border-radius: 7px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
-  font-family: inherit;
-}
-
-.mdr-icon-btn {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-}
-
-.mdr-btn {
   height: 30px;
   padding: 0 10px;
   font-size: 12.5px;
   font-weight: 500;
-  border-color: var(--mdr-border);
-  background: var(--mdr-surface);
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  font-family: inherit;
 }
 
-.mdr-icon-btn:hover,
 .mdr-btn:hover {
   background: var(--mdr-surface-alt);
   color: var(--mdr-text);
   border-color: var(--mdr-border-strong);
 }
 
-.mdr-btn.is-active,
-.mdr-icon-btn.is-active {
+.mdr-btn.is-active {
   background: var(--mdr-accent-soft);
   color: var(--mdr-accent);
   border-color: var(--mdr-accent);
@@ -896,6 +880,38 @@ mark.mdr-search-hit.is-current {
   text-overflow: ellipsis;
   white-space: nowrap;
   transition: background 120ms ease, color 120ms ease;
+}
+
+.mdr-toc-link.has-math {
+  white-space: normal;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-overflow: clip;
+  line-height: 1.55;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.mdr-toc-link .katex {
+  font-size: 0.95em;
+  line-height: 1.2;
+}
+
+.mdr-toc-link .katex-display,
+.mdr-toc-link .mdr-math-inline-display {
+  display: inline-block;
+  margin: 0 !important;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.mdr-toc-link code {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.86em;
+  padding: 0.08em 0.3em;
+  border-radius: 4px;
+  background: var(--mdr-inline-code-bg);
+  color: var(--mdr-inline-code-fg);
 }
 
 .mdr-toc-link:hover {
@@ -1800,7 +1816,6 @@ th[data-sort="desc"] .mdr-sort-icon::after {
 
 /* Print / PDF export */
 @media print {
-  .mdr-toolbar,
   .mdr-float-left,
   .mdr-float-right,
   .mdr-vscroll,

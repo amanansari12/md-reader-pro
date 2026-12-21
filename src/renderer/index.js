@@ -5,23 +5,12 @@ import { createMathExtensions, createTableTokenizer, extractPlainFromTokens, try
 import { renderMermaidBlocks } from './mermaid.js';
 import { renderChartBlocks, destroyAllCharts } from './charts.js';
 import { injectKatexFonts } from './fonts.js';
-
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function slugify(text) {
-  return String(text || '')
-    .toLowerCase()
-    .replace(/<[^>]+>/g, '')
-    .replace(/[^\w\s-]/g, '')
-    .trim()
-    .replace(/\s+/g, '-') || 'section';
-}
+import {
+  escapeHtml,
+  decodeBasicEntities,
+  safeDecodeURIComponent,
+  slugify,
+} from '../shared/text.js';
 
 /**
  * Resolves a relative image or link URL against baseUrl or a local assetMap (blob URLs from drag-and-drop).
@@ -47,7 +36,7 @@ export function resolveAssetUrl(rawUrl, baseUrl, assetMap) {
   // Check drag-and-drop asset map (case-insensitive basename & relative path)
   if (assetMap && assetMap.size > 0) {
     if (assetMap.has(normalized)) return assetMap.get(normalized);
-    const decoded = safeDecode(normalized);
+    const decoded = safeDecodeURIComponent(normalized);
     if (assetMap.has(decoded)) return assetMap.get(decoded);
     const lower = decoded.toLowerCase();
     for (const [key, blobUrl] of assetMap.entries()) {
@@ -68,23 +57,6 @@ export function resolveAssetUrl(rawUrl, baseUrl, assetMap) {
   }
 
   return trimmed;
-}
-
-function safeDecode(str) {
-  try {
-    return decodeURIComponent(str);
-  } catch {
-    return str;
-  }
-}
-
-function decodeEntities(str) {
-  return String(str || '')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
 }
 
 // WeakMap storing raw Mermaid & Chart.js block sources outside DOM attributes
@@ -135,7 +107,7 @@ export function parseMarkdown(markdown, { baseUrl = '', assetMap = null } = {}) 
         const html = this.parser.parseInline(tokens);
         const plain =
           extractPlainFromTokens(tokens) ||
-          decodeEntities(html.replace(/<[^>]+>/g, '').trim());
+          decodeBasicEntities(html.replace(/<[^>]+>/g, '').trim());
         const id = uniqueSlug(plain);
         headings.push({ id, text: plain, depth });
         return `<h${depth} id="${escapeHtml(id)}"><a class="mdr-heading-anchor" href="#${escapeHtml(id)}" aria-label="Link to ${escapeHtml(plain)}">#</a>${html}</h${depth}>\n`;
@@ -152,7 +124,8 @@ export function parseMarkdown(markdown, { baseUrl = '', assetMap = null } = {}) 
               <span class="mdr-diagram-badge">Mermaid</span>
               <div class="mdr-diagram-actions">
                 <button type="button" class="mdr-mini-btn" data-action="copy-source" title="Copy Mermaid source">Source</button>
-                <button type="button" class="mdr-mini-btn" data-action="copy-svg" title="Copy SVG">SVG</button>
+                <button type="button" class="mdr-mini-btn" data-action="copy-svg" title="Copy SVG code">Copy SVG</button>
+                <button type="button" class="mdr-mini-btn" data-action="download-svg" title="Download SVG file">SVG</button>
                 <button type="button" class="mdr-mini-btn" data-action="expand-diagram" title="Expand diagram">Expand</button>
               </div>
             </div>

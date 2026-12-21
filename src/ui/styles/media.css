@@ -1,0 +1,135 @@
+/* Images & Lightbox */
+.mdr-img-figure {
+  margin: 1.4em 0;
+  text-align: center;
+}
+
+.mdr-img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--mdr-border);
+  box-shadow: var(--mdr-shadow-sm);
+  cursor: zoom-in;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.mdr-img:hover {
+  box-shadow: var(--mdr-shadow-md);
+}
+
+.mdr-img-caption {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--mdr-muted);
+  font-style: italic;
+}
+
+.mdr-img-fallback {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px dashed var(--mdr-border-strong);
+  border-radius: 10px;
+  background: var(--mdr-surface-alt);
+  color: var(--mdr-text-secondary);
+  text-align: left;
+  font-size: 13px;
+  max-width: 100%;
+}
+
+.mdr-img-fallback-icon {
+  font-size: 22px;
+}
+
+.mdr-img-fallback-src {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--mdr-muted);
+  word-break: break-all;
+}
+
+.mdr-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(2, 6, 23, 0.86);
+  backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.mdr-lightbox[hidden] {
+  display: none !important;
+}
+
+.mdr-lightbox-close {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 23, 42, 0.7);
+  color: #ffffff;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mdr-lightbox-body {
+  display: flex;
+  max-width: 94vw;
+  max-height: 84vh;
+  overflow: auto;
+  padding: 4px;
+}
+
+.mdr-lightbox-img {
+  margin: auto;
+  max-width: 92vw;
+  max-height: 82vh;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: var(--mdr-shadow-lg);
+}
+
+.mdr-lightbox-svg-frame {
+  margin: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  border-radius: 14px;
+  border: 1px solid var(--mdr-border-strong);
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: var(--mdr-shadow-lg);
+}
+
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame {
+  background: #1e2024;
+  color: #f3f7fb;
+  border-color: rgba(96, 205, 255, 0.28);
+}
+
+.mdr-lightbox-svg-frame svg {
+  background: transparent !important;
+}
+
+.mdr-lightbox-svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.mdr-lightbox-caption {
+  margin-top: 12px;
+  color: #e2e8f0;
+  font-size: 13.5px;
+  text-align: center;
+}

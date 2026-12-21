@@ -1,0 +1,76 @@
+/* MD Reader Pro — Main Stylesheet (Light & Dark Themes) */
+
+:root,
+[data-mdr-theme="light"] {
+  --mdr-bg: #f8fafc;
+  --mdr-surface: #ffffff;
+  --mdr-surface-alt: #f1f5f9;
+  --mdr-surface-hover: #e2e8f0;
+  --mdr-border: #e2e8f0;
+  --mdr-border-strong: #cbd5e1;
+  --mdr-text: #0f172a;
+  --mdr-text-secondary: #334155;
+  --mdr-muted: #64748b;
+  --mdr-accent: #2563eb;
+  --mdr-accent-soft: #eff6ff;
+  --mdr-accent-hover: #1d4ed8;
+  --mdr-code-bg: #0f172a;
+  --mdr-code-fg: #e2e8f0;
+  --mdr-code-header: #1e293b;
+  --mdr-inline-code-bg: #f1f5f9;
+  --mdr-inline-code-fg: #be123c;
+  --mdr-blockquote-bg: #f8fafc;
+  --mdr-toolbar-bg: rgba(255, 255, 255, 0.88);
+  --mdr-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --mdr-shadow-md: 0 4px 16px rgba(15, 23, 42, 0.08);
+  --mdr-shadow-lg: 0 18px 48px rgba(15, 23, 42, 0.18);
+  --mdr-success: #059669;
+  --mdr-danger: #dc2626;
+  --mdr-danger-soft: #fef2f2;
+  --mdr-scroll-thumb: rgba(15, 23, 42, 0.22);
+  --mdr-scroll-thumb-hover: rgba(15, 23, 42, 0.38);
+  --mdr-scroll-thumb-active: rgba(37, 99, 235, 0.58);
+  --mdr-sidebar-bg: var(--mdr-surface);
+  --mdr-bg-mica: var(--mdr-bg);
+  color-scheme: light;
+}
+
+[data-mdr-theme="dark"] {
+  /* Windows 11 Mica Dark palette */
+  --mdr-bg: #1c1c1e;
+  --mdr-bg-mica:
+    radial-gradient(ellipse 80% 55% at 12% 0%, rgba(56, 98, 168, 0.22), transparent 62%),
+    radial-gradient(ellipse 65% 50% at 88% 8%, rgba(28, 128, 132, 0.17), transparent 58%),
+    radial-gradient(ellipse 70% 55% at 50% 100%, rgba(62, 56, 120, 0.14), transparent 62%),
+    #1c1c1e;
+  --mdr-surface: rgba(40, 40, 43, 0.72);
+  --mdr-surface-solid: #28282b;
+  --mdr-surface-alt: rgba(255, 255, 255, 0.055);
+  --mdr-surface-hover: rgba(255, 255, 255, 0.095);
+  --mdr-border: rgba(255, 255, 255, 0.085);
+  --mdr-border-strong: rgba(255, 255, 255, 0.15);
+  --mdr-text: #f3f3f3;
+  --mdr-text-secondary: #cfcfd4;
+  --mdr-muted: #9898a1;
+  --mdr-accent: #60cdff;
+  --mdr-accent-soft: rgba(96, 205, 255, 0.14);
+  --mdr-accent-hover: #8addff;
+  --mdr-code-bg: rgba(18, 18, 20, 0.88);
+  --mdr-code-fg: #ececef;
+  --mdr-code-header: rgba(255, 255, 255, 0.045);
+  --mdr-inline-code-bg: rgba(255, 255, 255, 0.085);
+  --mdr-inline-code-fg: #7dd3fc;
+  --mdr-blockquote-bg: rgba(255, 255, 255, 0.035);
+  --mdr-toolbar-bg: rgba(30, 30, 33, 0.76);
+  --mdr-sidebar-bg: rgba(30, 30, 33, 0.70);
+  --mdr-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --mdr-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.40), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --mdr-shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.62);
+  --mdr-success: #6ccb5f;
+  --mdr-danger: #ff99a4;
+  --mdr-danger-soft: rgba(255, 100, 115, 0.13);
+  --mdr-scroll-thumb: rgba(255, 255, 255, 0.22);
+  --mdr-scroll-thumb-hover: rgba(255, 255, 255, 0.38);
+  --mdr-scroll-thumb-active: rgba(96, 205, 255, 0.65);
+  color-scheme: dark;
+}

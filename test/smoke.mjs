@@ -6,6 +6,9 @@ import { Marked } from 'marked';
 import { createMathExtensions, createTableTokenizer, extractPlainFromTokens, isInlineCodeFormula, asciiMathToLatex, tryRenderInlineCodeFormula } from '../src/renderer/math.js';
 import { parseNumericCell, deepMerge } from '../src/renderer/charts.js';
 import { isMarkdownFileName, isImageFileName, scopedAssetMap, parseChromeDirHtml, inferFileRootUrl, SKIP_DIRS } from '../src/ui/directory.js';
+import { normalizeMarkdownFileName } from '../src/ui/editor/file-io.js';
+import { getCursorStats } from '../src/ui/editor/markdown-actions.js';
+import { csvCell, extractCellText, tableToCsv } from '../src/ui/dom-utils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -330,6 +333,85 @@ test('inline backtick formulas render with KaTeX while real code stays <code>', 
     const html = marked.parse(`\`${c}\``);
     assert.ok(html.includes('<code>'), `Expected <code> output for: ${c} -> ${html}`);
   }
+});
+
+test('editor helpers normalize markdown filenames and compute cursor stats', () => {
+  assert.equal(normalizeMarkdownFileName('notes'), 'notes.md');
+  assert.equal(normalizeMarkdownFileName('guide.markdown'), 'guide.markdown');
+  assert.equal(normalizeMarkdownFileName(''), 'document.md');
+
+  const stats = getCursorStats({
+    value: 'Hello world\nSecond line here',
+    selectionStart: 18,
+    selectionEnd: 23,
+  });
+  assert.equal(stats.line, 2);
+  assert.equal(stats.col, 7);
+  assert.equal(stats.lines, 2);
+  assert.equal(stats.words, 5);
+  assert.equal(stats.selected, 5);
+});
+
+test('CSV helpers escape commas/quotes/newlines and avoid duplicating KaTeX math', () => {
+  assert.equal(csvCell('12,400'), '"12,400"');
+  assert.equal(csvCell('Say "hi"'), '"Say ""hi"""');
+  assert.equal(csvCell('line 1\r\nline 2'), 'line 1 line 2');
+  assert.equal(csvCell('plain'), 'plain');
+
+  const katexCell = {
+    textContent: 'x2x^2',
+    querySelector(sel) {
+      return sel === '.katex' ? {} : null;
+    },
+    cloneNode() {
+      let replacedText = null;
+      return {
+        querySelectorAll(sel) {
+          if (sel === '.katex') {
+            return [
+              {
+                querySelector(inner) {
+                  return inner === 'annotation[encoding="application/x-tex"]'
+                    ? { textContent: 'x^2' }
+                    : null;
+                },
+                replaceWith(val) {
+                  replacedText = val;
+                },
+              },
+            ];
+          }
+          return [];
+        },
+        get textContent() {
+          return replacedText ?? '';
+        },
+      };
+    },
+  };
+  assert.equal(extractCellText(katexCell), 'x^2');
+
+  const mockTable = {
+    querySelectorAll(sel) {
+      if (sel === ':scope > thead > tr > th, :scope > thead > tr > td') {
+        return [{ textContent: 'Month' }, { textContent: 'Formula' }, { textContent: 'Sales ($)' }];
+      }
+      if (sel === ':scope > tbody > tr') {
+        return [
+          {
+            querySelectorAll() {
+              return [{ textContent: 'Jan' }, katexCell, { textContent: '12,400' }];
+            },
+          },
+        ];
+      }
+      return [];
+    },
+  };
+  assert.equal(
+    tableToCsv(mockTable),
+    'Month,Formula,Sales ($)\nJan,x^2,"12,400"'
+  );
 });
 
 console.log(`\nAll ${passed} smoke tests passed!`);

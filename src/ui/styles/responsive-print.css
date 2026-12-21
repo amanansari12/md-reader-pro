@@ -1,0 +1,72 @@
+/* Responsive */
+@media (max-width: 960px) {
+  .mdr-toc.is-open {
+    position: fixed;
+    left: 0;
+    z-index: 1040;
+    box-shadow: var(--mdr-shadow-lg);
+  }
+  .mdr-main {
+    padding: 58px 14px 48px;
+  }
+  .mdr-article,
+  .mdr-raw-view {
+    padding: 26px 22px 36px;
+  }
+  .mdr-stats {
+    display: none;
+  }
+  .mdr-workspace {
+    flex-direction: column;
+  }
+  .mdr-split-pane {
+    width: 100% !important;
+    max-width: none;
+    position: static;
+    height: 420px;
+    border-right: 0;
+    border-bottom: 1px solid var(--mdr-border);
+  }
+  .mdr-split-resizer {
+    display: none;
+  }
+}
+
+/* Print / PDF export */
+@media print {
+  .mdr-float-left,
+  .mdr-float-right,
+  .mdr-vscroll,
+  .mdr-scroll-top,
+  .mdr-toc,
+  .mdr-progress,
+  .mdr-split-pane,
+  .mdr-table-toolbar,
+  .mdr-diagram-toolbar,
+  .mdr-table-chart-controls,
+  .mdr-code-header button,
+  .mdr-heading-anchor,
+  .mdr-lightbox {
+    display: none !important;
+  }
+  html,
+  body,
+  .mdr-root,
+  .mdr-main,
+  .mdr-article {
+    background: #ffffff !important;
+    color: #000000 !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  .mdr-diagram-card,
+  .mdr-table-card,
+  .mdr-code-block,
+  .mdr-math-block,
+  .mdr-img-figure {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

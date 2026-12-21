@@ -1,0 +1,46 @@
+/* LaTeX (KaTeX) */
+.mdr-math-block {
+  margin: 1.25em 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+  border-radius: 8px;
+  background: var(--mdr-blockquote-bg);
+  border: 1px solid var(--mdr-border);
+}
+
+.mdr-math-block .katex-display {
+  margin: 0 !important;
+}
+
+.mdr-math-inline .katex {
+  font-size: 1.04em;
+}
+
+.mdr-math-inline-display {
+  display: inline-block;
+  margin: 0 !important;
+  max-width: 100%;
+}
+
+.mdr-math-inline-display .katex-display {
+  display: inline-block;
+  margin: 0 !important;
+  text-align: inherit;
+}
+
+.mdr-math-inline-display .katex-display > .katex {
+  display: inline-block;
+  text-align: inherit;
+  font-size: 1.04em;
+}
+
+.mdr-math-error {
+  color: var(--mdr-danger);
+  background: var(--mdr-danger-soft);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: ui-monospace, monospace;
+  font-size: 0.9em;
+}

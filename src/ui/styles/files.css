@@ -1,0 +1,194 @@
+/* Directory / Files pane in sidebar */
+.mdr-files-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.mdr-files-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--mdr-border);
+  background: var(--mdr-surface-alt);
+}
+
+.mdr-files-root {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mdr-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.mdr-files-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.mdr-files-icon-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mdr-muted);
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.mdr-files-icon-btn:hover {
+  background: var(--mdr-surface-alt);
+  color: var(--mdr-text);
+}
+
+.mdr-files-icon-btn[hidden] {
+  display: none !important;
+}
+
+.mdr-file-tree {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 6px 24px;
+}
+
+.mdr-tree-item {
+  width: 100%;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--mdr-text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: left;
+  padding: 5px 8px;
+  margin: 1px 0;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 110ms ease, color 110ms ease;
+}
+
+.mdr-tree-item:hover {
+  background: var(--mdr-surface-alt);
+  color: var(--mdr-text);
+}
+
+.mdr-tree-dir {
+  font-weight: 600;
+  color: var(--mdr-text);
+}
+
+.mdr-tree-file.is-active {
+  background: var(--mdr-accent-soft);
+  color: var(--mdr-accent);
+  font-weight: 600;
+}
+
+.mdr-tree-chevron {
+  width: 10px;
+  font-size: 10px;
+  color: var(--mdr-muted);
+  flex-shrink: 0;
+  text-align: center;
+}
+
+.mdr-tree-icon {
+  flex-shrink: 0;
+  opacity: 0.72;
+}
+
+.mdr-tree-file.is-active .mdr-tree-icon {
+  opacity: 1;
+}
+
+.mdr-tree-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.mdr-files-empty {
+  padding: 28px 14px;
+  text-align: center;
+  color: var(--mdr-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.mdr-files-empty p {
+  margin: 0;
+}
+
+.mdr-files-empty code {
+  background: var(--mdr-surface-alt);
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 11.5px;
+}
+
+.mdr-files-link-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--mdr-accent);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.mdr-files-link-btn:hover {
+  text-decoration: underline;
+}
+
+.mdr-files-hint {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--mdr-muted);
+  opacity: 0.85;
+  max-width: 210px;
+}
+
+.mdr-files-cta {
+  background: var(--mdr-accent) !important;
+  border-color: var(--mdr-accent) !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+
+[data-mdr-theme="dark"] .mdr-files-cta,
+[data-mdr-theme="dark"] .mdr-chip.is-active {
+  color: #0b1926 !important;
+}
+
+.mdr-files-cta:hover {
+  background: var(--mdr-accent-hover) !important;
+}
+
+.mdr-toc-empty {
+  padding: 12px 8px;
+  font-size: 12.5px;
+  color: var(--mdr-muted);
+}

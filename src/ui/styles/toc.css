@@ -1,0 +1,76 @@
+.mdr-toc-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 10px 24px;
+}
+
+.mdr-toc-link {
+  display: block;
+  padding: 5px 8px;
+  margin: 1px 0;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--mdr-text-secondary);
+  text-decoration: none;
+  border-left: 2px solid transparent;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.mdr-toc-link.has-math {
+  white-space: normal;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-overflow: clip;
+  line-height: 1.55;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.mdr-toc-link .katex {
+  font-size: 0.95em;
+  line-height: 1.2;
+}
+
+.mdr-toc-link .katex-display,
+.mdr-toc-link .mdr-math-inline-display {
+  display: inline-block;
+  margin: 0 !important;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.mdr-toc-link code {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.86em;
+  padding: 0.08em 0.3em;
+  border-radius: 4px;
+  background: var(--mdr-inline-code-bg);
+  color: var(--mdr-inline-code-fg);
+}
+
+.mdr-toc-link:hover {
+  background: var(--mdr-surface-alt);
+  color: var(--mdr-text);
+}
+
+.mdr-toc-link.is-active {
+  background: var(--mdr-accent-soft);
+  color: var(--mdr-accent);
+  font-weight: 600;
+  border-left-color: var(--mdr-accent);
+}
+
+.mdr-toc-l0 { font-weight: 600; }
+.mdr-toc-l1 { padding-left: 16px; }
+.mdr-toc-l2 { padding-left: 28px; font-size: 12.5px; }
+.mdr-toc-l3 { padding-left: 40px; font-size: 12px; color: var(--mdr-muted); }
+.mdr-toc-l4 { padding-left: 52px; font-size: 12px; color: var(--mdr-muted); }
+
+.mdr-toc-list[hidden],
+.mdr-files-pane[hidden] {
+  display: none !important;
+}

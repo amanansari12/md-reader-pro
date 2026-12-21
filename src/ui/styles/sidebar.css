@@ -1,0 +1,99 @@
+/* Workspace layout */
+.mdr-workspace {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+
+/* Table of Contents Sidebar */
+.mdr-toc {
+  width: 0;
+  overflow: hidden;
+  flex-shrink: 0;
+  border-right: 0 solid var(--mdr-border);
+  background: var(--mdr-sidebar-bg, var(--mdr-surface));
+  backdrop-filter: blur(24px) saturate(135%);
+  -webkit-backdrop-filter: blur(24px) saturate(135%);
+  position: sticky;
+  top: var(--mdr-toolbar-h);
+  height: calc(100vh - var(--mdr-toolbar-h));
+  transition: width 180ms ease;
+  display: flex;
+  flex-direction: column;
+}
+
+.mdr-toc.is-open {
+  width: var(--mdr-toc-w);
+  border-right-width: 1px;
+}
+
+.mdr-toc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 10px 8px 10px;
+  border-bottom: 1px solid var(--mdr-border);
+  white-space: nowrap;
+}
+
+.mdr-sidebar-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--mdr-surface-alt);
+}
+
+.mdr-sidebar-tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--mdr-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+.mdr-sidebar-tab:hover {
+  color: var(--mdr-text);
+}
+
+.mdr-sidebar-tab.is-active {
+  background: var(--mdr-surface);
+  color: var(--mdr-text);
+  box-shadow: var(--mdr-shadow-sm);
+}
+
+.mdr-toc-search-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mdr-muted);
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.mdr-toc-search-btn:hover {
+  background: var(--mdr-surface-alt);
+  color: var(--mdr-text);
+}
+
+.mdr-toc-search-btn.is-active {
+  background: var(--mdr-accent-soft);
+  color: var(--mdr-accent);
+  border-color: var(--mdr-accent);
+}

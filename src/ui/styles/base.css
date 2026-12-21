@@ -1,0 +1,99 @@
+/* Base reset only when MD Reader Pro takes over the document */
+html.mdr-active,
+body.mdr-active {
+  margin: 0 !important;
+  padding: 0 !important;
+  background: var(--mdr-bg-mica, var(--mdr-bg)) !important;
+  background-attachment: fixed !important;
+  color: var(--mdr-text) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+}
+
+html.mdr-active {
+  overflow-y: auto;
+  scroll-behavior: smooth;
+}
+
+/* Hide native main viewport scrollbar (replaced by custom right-edge vertical seekbar).
+   All native wheel/trackpad/keyboard scrolling remains active on window. */
+html.mdr-active {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html.mdr-active::-webkit-scrollbar,
+body.mdr-active::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+body.mdr-is-scrubbing {
+  user-select: none !important;
+  cursor: grabbing !important;
+}
+
+/* Inner scrollable panes (sidebar TOC, file tree, code blocks, tables, math, diagrams) */
+.mdr-root *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.mdr-root *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.mdr-root *::-webkit-scrollbar-thumb {
+  background-color: var(--mdr-scroll-thumb);
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+
+.mdr-root *::-webkit-scrollbar-thumb:hover {
+  background-color: var(--mdr-scroll-thumb-hover);
+}
+
+.mdr-root *::-webkit-scrollbar-thumb:active {
+  background-color: var(--mdr-scroll-thumb-active);
+}
+
+.mdr-root *::-webkit-scrollbar-button,
+.mdr-root *::-webkit-scrollbar-corner {
+  display: none;
+  width: 0;
+  height: 0;
+  background: transparent;
+}
+
+.mdr-root {
+  --mdr-toolbar-h: 0px;
+  --mdr-toc-w: 256px;
+  min-height: 100vh;
+  background: var(--mdr-bg-mica, var(--mdr-bg));
+  background-attachment: fixed;
+  color: var(--mdr-text);
+  display: flex;
+  flex-direction: column;
+}
+
+.mdr-root *,
+.mdr-root *::before,
+.mdr-root *::after {
+  box-sizing: border-box;
+}
+
+/* Reading progress bar */
+.mdr-progress {
+  position: fixed;
+  top: var(--mdr-toolbar-h);
+  left: 0;
+  height: 2px;
+  width: 0%;
+  background: linear-gradient(90deg, var(--mdr-accent), #14b8a6);
+  z-index: 1001;
+  transition: width 80ms linear;
+  pointer-events: none;
+}

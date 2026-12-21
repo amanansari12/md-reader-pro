@@ -15,6 +15,7 @@ pre code.hljs{display:block;overflow-x:auto;padding:1em}code.hljs{padding:3px 5p
 */.hljs{color:#c9d1d9;background:#0d1117}.hljs-doctag,.hljs-keyword,.hljs-meta .hljs-keyword,.hljs-template-tag,.hljs-template-variable,.hljs-type,.hljs-variable.language_{color:#ff7b72}.hljs-title,.hljs-title.class_,.hljs-title.class_.inherited__,.hljs-title.function_{color:#d2a8ff}.hljs-attr,.hljs-attribute,.hljs-literal,.hljs-meta,.hljs-number,.hljs-operator,.hljs-selector-attr,.hljs-selector-class,.hljs-selector-id,.hljs-variable{color:#79c0ff}.hljs-meta .hljs-string,.hljs-regexp,.hljs-string{color:#a5d6ff}.hljs-built_in,.hljs-symbol{color:#ffa657}.hljs-code,.hljs-comment,.hljs-formula{color:#8b949e}.hljs-name,.hljs-quote,.hljs-selector-pseudo,.hljs-selector-tag{color:#7ee787}.hljs-subst{color:#c9d1d9}.hljs-section{color:#1f6feb;font-weight:700}.hljs-bullet{color:#f2cc60}.hljs-emphasis{color:#c9d1d9;font-style:italic}.hljs-strong{color:#c9d1d9;font-weight:700}.hljs-addition{color:#aff5b4;background-color:#033a16}.hljs-deletion{color:#ffdcd7;background-color:#67060c}
 
 /* MD Reader Pro */
+/* MD Reader Pro — Stylesheet Entry Manifest */
 /* MD Reader Pro — Main Stylesheet (Light & Dark Themes) */
 
 :root,
@@ -91,7 +92,6 @@ pre code.hljs{display:block;overflow-x:auto;padding:1em}code.hljs{padding:3px 5p
   --mdr-scroll-thumb-active: rgba(96, 205, 255, 0.65);
   color-scheme: dark;
 }
-
 /* Base reset only when MD Reader Pro takes over the document */
 html.mdr-active,
 body.mdr-active {
@@ -191,7 +191,6 @@ body.mdr-is-scrubbing {
   transition: width 80ms linear;
   pointer-events: none;
 }
-
 /* Floating corner controls (no top navigation bar) */
 .mdr-float-left {
   position: fixed;
@@ -405,7 +404,6 @@ body.mdr-is-scrubbing {
   color: var(--mdr-text);
   border-color: var(--mdr-border-strong);
 }
-
 .mdr-float-btn {
   appearance: none;
   width: 34px;
@@ -629,7 +627,6 @@ body.mdr-is-scrubbing {
   color: var(--mdr-accent);
   border-color: var(--mdr-accent);
 }
-
 /* Workspace layout */
 .mdr-workspace {
   display: flex;
@@ -729,7 +726,6 @@ body.mdr-is-scrubbing {
   color: var(--mdr-accent);
   border-color: var(--mdr-accent);
 }
-
 .mdr-toc-search-box {
   padding: 0 10px 10px;
   border-bottom: 1px solid var(--mdr-border);
@@ -876,7 +872,6 @@ mark.mdr-search-hit.is-current {
   color: #ffffff;
   box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.35);
 }
-
 .mdr-toc-list {
   flex: 1;
   overflow-y: auto;
@@ -953,7 +948,6 @@ mark.mdr-search-hit.is-current {
 .mdr-files-pane[hidden] {
   display: none !important;
 }
-
 /* Directory / Files pane in sidebar */
 .mdr-files-pane {
   flex: 1;
@@ -1148,29 +1142,427 @@ mark.mdr-search-hit.is-current {
   font-size: 12.5px;
   color: var(--mdr-muted);
 }
+/* Modern Mica Markdown Editor (shared by viewer.html & file:// content pages) */
 
-/* Split editor pane (used by standalone viewer) */
+body.mdr-is-resizing-editor {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
 .mdr-split-pane {
   width: 46%;
-  min-width: 280px;
+  min-width: 320px;
+  max-width: 78vw;
   flex-shrink: 0;
   position: sticky;
   top: var(--mdr-toolbar-h);
   height: calc(100vh - var(--mdr-toolbar-h));
+  background: var(--mdr-sidebar-bg, var(--mdr-surface));
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
   border-right: 1px solid var(--mdr-border);
-  background: var(--mdr-surface);
   display: flex;
-  flex-direction: column;
-}
-
-.mdr-root:not(.mdr-has-toc) .mdr-editor-header {
-  padding-left: 56px;
+  flex-direction: row;
+  z-index: 20;
 }
 
 .mdr-split-pane[hidden] {
   display: none !important;
 }
 
+/* Focus mode: centered distraction-free writing canvas */
+.mdr-root.mdr-editor-focus .mdr-main {
+  display: none;
+}
+
+.mdr-root.mdr-editor-focus .mdr-vscroll,
+.mdr-root.mdr-editor-focus .mdr-scroll-top {
+  display: none !important;
+}
+
+.mdr-split-pane.is-focus {
+  width: auto !important;
+  max-width: none;
+  flex: 1;
+  border-right: 0;
+}
+
+.mdr-split-pane.is-focus .mdr-split-resizer {
+  display: none;
+}
+
+.mdr-split-pane.is-focus .mdr-editor-textarea {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 28px 36px 40px;
+}
+
+.mdr-editor-shell {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--mdr-sidebar-bg, var(--mdr-surface));
+}
+
+/* Header bar */
+.mdr-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px 9px 14px;
+  min-height: 54px;
+  border-bottom: 1px solid var(--mdr-border);
+  background: var(--mdr-surface-alt);
+  transition: padding-left 180ms ease;
+}
+
+.mdr-root:not(.mdr-has-toc) .mdr-editor-header {
+  padding-left: 56px;
+}
+
+.mdr-root.mdr-editor-focus .mdr-editor-header {
+  padding-right: 58px;
+}
+
+.mdr-editor-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mdr-text);
+}
+
+.mdr-editor-file-icon {
+  display: inline-flex;
+  color: var(--mdr-accent);
+  flex-shrink: 0;
+}
+
+.mdr-editor-filename {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mdr-editor-dirty-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
+  flex-shrink: 0;
+}
+
+.mdr-editor-dirty-dot[hidden] {
+  display: none !important;
+}
+
+/* Segmented Split / Focus switcher */
+.mdr-ed-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--mdr-bg);
+  border: 1px solid var(--mdr-border);
+  flex-shrink: 0;
+}
+
+.mdr-ed-seg {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--mdr-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+.mdr-ed-seg:hover {
+  color: var(--mdr-text);
+}
+
+.mdr-ed-seg.is-active {
+  background: var(--mdr-surface-solid, var(--mdr-surface));
+  color: var(--mdr-text);
+  box-shadow: var(--mdr-shadow-sm);
+}
+
+/* Header action buttons */
+.mdr-editor-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.mdr-ed-icon-btn {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mdr-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.mdr-ed-icon-btn:hover {
+  background: var(--mdr-surface-hover);
+  color: var(--mdr-text);
+  border-color: var(--mdr-border);
+}
+
+.mdr-ed-save-btn {
+  appearance: none;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid var(--mdr-border-strong);
+  background: var(--mdr-surface);
+  color: var(--mdr-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+.mdr-ed-save-btn:hover {
+  background: var(--mdr-surface-hover);
+  border-color: var(--mdr-accent);
+}
+
+.mdr-ed-save-btn.is-dirty {
+  background: var(--mdr-accent);
+  border-color: var(--mdr-accent);
+  color: #ffffff;
+  box-shadow: 0 2px 10px var(--mdr-accent-soft);
+}
+
+[data-mdr-theme="dark"] .mdr-ed-save-btn.is-dirty {
+  color: #0b1926;
+}
+
+.mdr-ed-save-btn.is-dirty:hover {
+  background: var(--mdr-accent-hover);
+  border-color: var(--mdr-accent-hover);
+}
+
+/* Formatting toolbar */
+.mdr-editor-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--mdr-border);
+  background: var(--mdr-toolbar-bg);
+}
+
+.mdr-ed-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.mdr-ed-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--mdr-border-strong);
+}
+
+.mdr-ed-toolbar-spacer {
+  flex: 1;
+}
+
+.mdr-ed-tool {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mdr-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 110ms ease, color 110ms ease, border-color 110ms ease;
+}
+
+.mdr-ed-tool:hover {
+  background: var(--mdr-surface-hover);
+  color: var(--mdr-text);
+}
+
+.mdr-ed-tool.is-active {
+  background: var(--mdr-accent-soft);
+  color: var(--mdr-accent);
+  border-color: var(--mdr-accent);
+}
+
+/* Writing surface */
+.mdr-editor-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--mdr-code-bg);
+}
+
+[data-mdr-theme="light"] .mdr-editor-body {
+  background: var(--mdr-surface);
+}
+
+.mdr-editor-textarea {
+  flex: 1;
+  width: 100%;
+  resize: none;
+  border: 0;
+  outline: none;
+  padding: 18px 22px 32px;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 13.5px;
+  line-height: 1.66;
+  tab-size: 2;
+  background: transparent;
+  color: var(--mdr-text);
+  caret-color: var(--mdr-accent);
+  overflow-y: auto;
+}
+
+.mdr-editor-textarea::placeholder {
+  color: var(--mdr-muted);
+  opacity: 0.72;
+}
+
+.mdr-editor-textarea::selection {
+  background: var(--mdr-accent-soft);
+}
+
+/* Frosted save/status toast */
+.mdr-editor-toast {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--mdr-border-strong);
+  background: rgba(30, 30, 34, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: var(--mdr-text);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: var(--mdr-shadow-md);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 10;
+  animation: mdr-toast-in 140ms ease-out;
+}
+
+[data-mdr-theme="light"] .mdr-editor-toast {
+  background: rgba(255, 255, 255, 0.95);
+  color: #0f172a;
+}
+
+.mdr-editor-toast.is-ok {
+  border-color: var(--mdr-success);
+  color: var(--mdr-success);
+}
+
+.mdr-editor-toast.is-error {
+  border-color: var(--mdr-danger);
+  color: var(--mdr-danger);
+}
+
+.mdr-editor-toast[hidden] {
+  display: none !important;
+}
+
+@keyframes mdr-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* Bottom status bar */
+.mdr-editor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 14px;
+  border-top: 1px solid var(--mdr-border);
+  background: var(--mdr-surface-alt);
+  font-size: 11px;
+  color: var(--mdr-muted);
+  white-space: nowrap;
+}
+
+.mdr-ed-footer-left,
+.mdr-ed-footer-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mdr-ed-stat {
+  font-variant-numeric: tabular-nums;
+}
+
+.mdr-ed-target.is-linked {
+  color: var(--mdr-success);
+  font-weight: 600;
+}
+
+/* Draggable split resize handle */
+.mdr-split-resizer {
+  position: relative;
+  width: 5px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  background: transparent;
+  transition: background 120ms ease;
+  margin-left: -2px;
+  margin-right: -3px;
+  z-index: 30;
+}
+
+.mdr-split-resizer:hover,
+.mdr-split-resizer.is-dragging {
+  background: var(--mdr-accent);
+  opacity: 0.72;
+}
 /* Main article area */
 .mdr-main {
   flex: 1;
@@ -1321,7 +1713,6 @@ mark.mdr-search-hit.is-current {
   accent-color: var(--mdr-accent);
   transform: translateY(1px);
 }
-
 /* Inline code */
 .mdr-article :not(pre) > code {
   font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -1427,7 +1818,6 @@ mark.mdr-search-hit.is-current {
   color: var(--mdr-success);
   border-color: var(--mdr-success);
 }
-
 /* Images & Lightbox */
 .mdr-img-figure {
   margin: 1.4em 0;
@@ -1514,28 +1904,47 @@ mark.mdr-search-hit.is-current {
 
 .mdr-lightbox-body {
   display: flex;
-  align-items: center;
-  justify-content: center;
   max-width: 94vw;
   max-height: 84vh;
   overflow: auto;
+  padding: 4px;
 }
 
 .mdr-lightbox-img {
+  margin: auto;
   max-width: 92vw;
   max-height: 82vh;
+  object-fit: contain;
   border-radius: 8px;
   box-shadow: var(--mdr-shadow-lg);
 }
 
+.mdr-lightbox-svg-frame {
+  margin: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  border-radius: 14px;
+  border: 1px solid var(--mdr-border-strong);
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: var(--mdr-shadow-lg);
+}
+
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame {
+  background: #1e2024;
+  color: #f3f7fb;
+  border-color: rgba(96, 205, 255, 0.28);
+}
+
+.mdr-lightbox-svg-frame svg {
+  background: transparent !important;
+}
+
 .mdr-lightbox-svg {
-  max-width: 92vw;
-  max-height: 82vh;
-  width: auto;
-  height: auto;
-  background: var(--mdr-surface);
-  padding: 20px;
-  border-radius: 12px;
+  display: block;
+  flex-shrink: 0;
 }
 
 .mdr-lightbox-caption {
@@ -1544,7 +1953,6 @@ mark.mdr-search-hit.is-current {
   font-size: 13.5px;
   text-align: center;
 }
-
 /* LaTeX (KaTeX) */
 .mdr-math-block {
   margin: 1.25em 0;
@@ -1591,7 +1999,6 @@ mark.mdr-search-hit.is-current {
   font-family: ui-monospace, monospace;
   font-size: 0.9em;
 }
-
 /* Tables & Table Charts */
 .mdr-table-card {
   margin: 1.4em 0;
@@ -1751,7 +2158,6 @@ th[data-sort="desc"] .mdr-sort-icon::after {
   max-width: 100%;
   margin: 0 auto;
 }
-
 /* Mermaid & Chart.js Diagram Cards */
 .mdr-diagram-card {
   margin: 1.4em 0;
@@ -1788,11 +2194,65 @@ th[data-sort="desc"] .mdr-sort-icon::after {
   padding: 20px 16px;
   overflow-x: auto;
   text-align: center;
+  color: var(--mdr-text);
 }
 
 .mdr-mermaid-canvas svg {
   max-width: 100%;
   height: auto;
+  background: transparent !important;
+}
+
+/* Guarantee crisp arrows & readable labels matching extension theme */
+.mdr-mermaid-canvas .edgePath .path,
+.mdr-mermaid-canvas .flowchart-link,
+.mdr-lightbox-svg-frame .edgePath .path,
+.mdr-lightbox-svg-frame .flowchart-link {
+  stroke: #2563eb !important;
+}
+
+.mdr-mermaid-canvas .marker,
+.mdr-mermaid-canvas .arrowheadPath,
+.mdr-lightbox-svg-frame .marker,
+.mdr-lightbox-svg-frame .arrowheadPath {
+  fill: #2563eb !important;
+  stroke: #2563eb !important;
+}
+
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .edgePath .path,
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .flowchart-link,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .edgePath .path,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .flowchart-link {
+  stroke: #60cdff !important;
+}
+
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .marker,
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .arrowheadPath,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .marker,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .arrowheadPath {
+  fill: #60cdff !important;
+  stroke: #60cdff !important;
+}
+
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .nodeLabel,
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .edgeLabel,
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .label,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .nodeLabel,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .edgeLabel,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .label {
+  color: #f3f7fb;
+  fill: #f3f7fb;
+}
+
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .edgeLabel,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .edgeLabel {
+  background-color: #24272f !important;
+}
+
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .edgeLabel rect,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .edgeLabel rect {
+  fill: #24272f !important;
+  opacity: 0.92;
 }
 
 .mdr-chart-canvas-wrap {
@@ -1818,7 +2278,6 @@ th[data-sort="desc"] .mdr-sort-icon::after {
   color: var(--mdr-text);
   font-size: 12px;
 }
-
 /* Responsive */
 @media (max-width: 960px) {
   .mdr-toc.is-open {
@@ -1841,11 +2300,15 @@ th[data-sort="desc"] .mdr-sort-icon::after {
     flex-direction: column;
   }
   .mdr-split-pane {
-    width: 100%;
+    width: 100% !important;
+    max-width: none;
     position: static;
-    height: 360px;
+    height: 420px;
     border-right: 0;
     border-bottom: 1px solid var(--mdr-border);
+  }
+  .mdr-split-resizer {
+    display: none;
   }
 }
 

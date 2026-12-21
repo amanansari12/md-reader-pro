@@ -1,0 +1,223 @@
+.mdr-float-btn {
+  appearance: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid var(--mdr-border);
+  background: var(--mdr-toolbar-bg);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  color: var(--mdr-text-secondary);
+  box-shadow: var(--mdr-shadow-sm);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.mdr-float-btn:hover {
+  background: var(--mdr-surface-hover);
+  color: var(--mdr-text);
+  border-color: var(--mdr-border-strong);
+}
+
+.mdr-float-btn.is-active {
+  background: var(--mdr-accent-soft);
+  color: var(--mdr-accent);
+  border-color: var(--mdr-accent);
+}
+
+.mdr-brand-logo {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: block;
+}
+
+.mdr-doc-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mdr-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+.mdr-stats {
+  font-size: 11px;
+  color: var(--mdr-muted);
+  white-space: nowrap;
+  display: block;
+}
+
+/* Vertical dropdown menu in top toolbar */
+.mdr-menu-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.mdr-menu-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 248px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--mdr-surface-solid, var(--mdr-surface));
+  backdrop-filter: blur(28px) saturate(150%);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  border: 1px solid var(--mdr-border-strong);
+  box-shadow: var(--mdr-shadow-lg);
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: mdr-menu-in 120ms ease-out;
+}
+
+[data-mdr-theme="dark"] .mdr-menu-dropdown {
+  background: rgba(34, 34, 38, 0.90);
+}
+
+.mdr-menu-dropdown[hidden] {
+  display: none !important;
+}
+
+@keyframes mdr-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.mdr-menu-header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px 8px;
+  min-width: 0;
+}
+
+.mdr-menu-header-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mdr-menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--mdr-border);
+}
+
+.mdr-menu-item {
+  width: 100%;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--mdr-text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  transition: background 110ms ease, color 110ms ease;
+}
+
+.mdr-menu-item:hover {
+  background: var(--mdr-surface-hover);
+  color: var(--mdr-text);
+}
+
+.mdr-menu-item.is-active {
+  background: var(--mdr-accent-soft);
+  color: var(--mdr-accent);
+}
+
+.mdr-menu-item-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.mdr-menu-theme-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+}
+
+.mdr-menu-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--mdr-surface-alt);
+  color: var(--mdr-muted);
+  border: 1px solid var(--mdr-border);
+}
+
+.mdr-menu-item.is-active .mdr-menu-badge {
+  background: var(--mdr-accent-soft);
+  color: var(--mdr-accent);
+  border-color: var(--mdr-accent);
+}
+
+.mdr-menu-kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--mdr-surface-alt);
+  color: var(--mdr-muted);
+  border: 1px solid var(--mdr-border);
+}
+
+.mdr-btn {
+  appearance: none;
+  border: 1px solid var(--mdr-border);
+  background: var(--mdr-surface);
+  color: var(--mdr-text-secondary);
+  border-radius: 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  font-family: inherit;
+}
+
+.mdr-btn:hover {
+  background: var(--mdr-surface-alt);
+  color: var(--mdr-text);
+  border-color: var(--mdr-border-strong);
+}
+
+.mdr-btn.is-active {
+  background: var(--mdr-accent-soft);
+  color: var(--mdr-accent);
+  border-color: var(--mdr-accent);
+}

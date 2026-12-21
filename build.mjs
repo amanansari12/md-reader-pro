@@ -63,6 +63,22 @@ function processKatexCssAndFonts() {
   return strippedCss;
 }
 
+/**
+ * Resolves local `@import "...";` directives inside a CSS entry file so styles
+ * can be authored as modular partials while keeping exact formatting in dist/.
+ */
+function resolveCssImports(filePath, seen = new Set()) {
+  const abs = path.resolve(filePath);
+  if (seen.has(abs)) return '';
+  seen.add(abs);
+  const content = fs.readFileSync(abs, 'utf8');
+  const dir = path.dirname(abs);
+  return content.replace(/^[ \t]*@import\s+['"]([^'"]+)['"]\s*;[ \t]*$/gm, (_, rel) => {
+    const target = path.resolve(dir, rel);
+    return resolveCssImports(target, seen).replace(/\r?\n$/, '');
+  });
+}
+
 function buildStyles(katexCss) {
   const hljsCandidates = [
     path.join(__dirname, 'node_modules', 'highlight.js', 'styles', 'github-dark.min.css'),
@@ -70,7 +86,7 @@ function buildStyles(katexCss) {
   ];
   const hljsPath = hljsCandidates.find((p) => fs.existsSync(p));
   const hljsCss = hljsPath ? fs.readFileSync(hljsPath, 'utf8') : '';
-  const appCss = fs.readFileSync(path.join(__dirname, 'src', 'ui', 'styles.css'), 'utf8');
+  const appCss = resolveCssImports(path.join(__dirname, 'src', 'ui', 'styles.css'));
 
   const combined = `/* KaTeX CSS (fonts loaded dynamically via chrome.runtime.getURL) */\n${katexCss}\n\n/* Highlight.js (github-dark) */\n${hljsCss}\n\n/* MD Reader Pro */\n${appCss}\n`;
   fs.writeFileSync(path.join(DIST, 'styles.css'), combined, 'utf8');

@@ -27,7 +27,7 @@ A sleek, **fully offline** Manifest V3 Chrome extension for reading Markdown (`.
   - Automatic **Chart** button on any table with numeric columns — turn tables into interactive **Bar**, **Horizontal Bar**, **Line**, **Area**, **Pie**, **Doughnut**, or **Radar** charts with series toggles and PNG export.
 - **Chart.js Data Blocks & Mermaid Diagrams**
   - Embed live charts directly using ` ```chart ` or ` ```chartjs ` JSON blocks (with PNG export & JSON copy).
-  - Renders ` ```mermaid ` diagrams (flowcharts, sequence diagrams, Gantt charts, pie charts, ER, class, state, etc.) with theme-aware colors, **Source** copy, **SVG** copy, and **Expand**.
+  - Renders ` ```mermaid ` diagrams (flowcharts, sequence diagrams, Gantt charts, pie charts, ER, class, state, etc.) with theme-aware colors, **Source** copy, **Copy SVG**, **SVG** download, and **Expand**.
 - **Sidebar: Table of Contents, Persistent Directory Browser & Search**
   - **Contents tab**: Collapsible heading outline with scroll-spy active highlighting.
   - **Files tab**: Browse folders and switch between `.md` files directly from the same tab.
@@ -144,7 +144,9 @@ flowchart LR
 | `Enter` / `Shift+Enter` | Next / Previous search match |
 | `R` | Toggle Raw / Rendered Markdown view |
 | `W` | Cycle reading width (`Standard` / `Wide` / `Full`) |
-| `E` | Toggle Split Editor *(in Viewer tab)* |
+| `E` | Toggle Markdown Editor *(Split / Focus mode)* |
+| `Ctrl+S` | Save file directly to disk *(or download fallback)* |
+| `Ctrl+B` / `Ctrl+I` / `Ctrl+K` | Bold / Italic / Link *(inside editor)* |
 | `Esc` | Close lightbox, menu dropdown, or search |
 
 ---
@@ -177,17 +179,34 @@ md-reader-pro/
 │   ├── icons.mjs           # Pure-Node PNG icon generator (16, 32, 48, 128 px)
 │   ├── popup.html/css/js   # Extension popup (enable toggle, theme, width, open viewer)
 │   ├── viewer.html/js      # Standalone drop-zone viewer & live split editor
+│   ├── shared/
+│   │   └── text.js         # Shared HTML escape, decode, regex, and slug helpers
 │   ├── renderer/
 │   │   ├── index.js        # Marked + DOMPurify + highlight.js + WeakMap block storage
-│   │   ├── math.js         # Custom marked extensions for KaTeX inline & block LaTeX
-│   │   ├── charts.js       # Chart.js renderer + table numeric extractor & chart builder
+│   │   ├── math.js         # Barrel re-export for math/ modules
+│   │   ├── math/           # katex.js, table-pipes.js, inline-formula.js, extensions.js
+│   │   ├── charts.js       # Barrel re-export for charts/ modules
+│   │   ├── charts/         # theme.js, blocks.js, table-chart.js
 │   │   ├── mermaid.js      # Mermaid v13 renderer with light/dark theme variables
 │   │   ├── fonts.js        # Runtime KaTeX @font-face injector via chrome.runtime.getURL
 │   │   └── sample.js       # Built-in feature showcase document
 │   └── ui/
-│       ├── app.js          # Floating corner icons, dropdown menu, sidebar, search, seekbar
-│       ├── directory.js    # Persistent file:// & File System Access API directory browser
-│       └── styles.css      # Mica Dark & Light themes, print styles, seekbar, layouts
+│       ├── app.js          # Shell orchestrator composing UI controllers
+│       ├── settings.js     # Theme/width constants & chrome.storage/localStorage persistence
+│       ├── icons.js        # Shared inline SVG icons
+│       ├── dom-utils.js    # CSV export, clipboard copy, favicon, heading clone helpers
+│       ├── template.js     # Shell HTML template & element lookup
+│       ├── lightbox.js     # Fullscreen image & Mermaid diagram lightbox
+│       ├── toc.js          # Table of contents builder, filter & scroll-spy
+│       ├── search.js       # Custom Highlight API + <mark> fallback search
+│       ├── files-panel.js  # Sidebar directory tree UI & folder picker/reconnect
+│       ├── tables.js       # Sortable tables & interactive Chart.js table panels
+│       ├── seekbar.js      # Right-edge vertical seekbar, ticks & scroll-to-top
+│       ├── editor/         # Modern Mica Markdown editor (formatting, direct disk save, Split/Focus)
+│       ├── directory.js    # Barrel re-export for directory/ modules
+│       ├── directory/      # constants.js, file-url.js, tree.js, storage.js
+│       ├── styles.css      # CSS entry manifest (@import directives resolved at build time)
+│       └── styles/         # Modular CSS partials (tokens, base, seekbar, sidebar, ...)
 ├── test/
 │   └── smoke.mjs           # Smoke & regression test suite
 └── dist/                   # Ready-to-load unpacked Chrome extension

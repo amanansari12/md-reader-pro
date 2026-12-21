@@ -1,8 +1,11 @@
 import { createReaderApp } from './ui/app.js';
+import { createEditorController } from './ui/editor/index.js';
 import {
   tryLoadFileDirectory,
   loadSavedFileDirectoryFor,
   saveFileDirectoryMeta,
+  saveFileHandle,
+  loadFileHandle,
 } from './ui/directory.js';
 
 /**
@@ -86,9 +89,11 @@ async function boot() {
   const fileName = getFileNameFromUrl();
   let currentUrl = location.href;
   let currentTitle = fileName;
+  let currentFileHandle = null;
   let reloadMs = 2000;
   let lastText = rawMd;
   let reloadTimer = null;
+  const cleanFileKey = (url) => String(url || '').split('#')[0];
 
   document.body.innerHTML = '';
   document.body.classList.add('mdr-active');
@@ -114,6 +119,7 @@ async function boot() {
     stopAutoReload();
     if (!isLocalFile) return;
     reloadTimer = setInterval(async () => {
+      if (editor.isDirty()) return; // Never overwrite active unsaved edits
       try {
         const res = await fetch(buildReloadUrl(currentUrl), {
           cache: 'no-store',
@@ -122,6 +128,7 @@ async function boot() {
         const fresh = await res.text();
         if (fresh !== lastText) {
           lastText = fresh;
+          editor.setDocument(fresh, { title: currentTitle });
           const scrollY = window.scrollY;
           await app.render(fresh, {
             title: currentTitle,
@@ -144,6 +151,34 @@ async function boot() {
     }
   };
 
+  const editor = createEditorController({
+    getInitialMarkdown: () => lastText,
+    getTitle: () => currentTitle,
+    getHandle: () => currentFileHandle,
+    onChange(md) {
+      app.render(md, {
+        title: currentTitle,
+        baseUrl: currentUrl,
+        activeFileKey: currentUrl,
+        skipHashScroll: true,
+      });
+    },
+    async onSaved({ content, name, handle }) {
+      lastText = content;
+      if (name) {
+        currentTitle = name;
+        app.setTitle(name);
+      }
+      if (handle) {
+        currentFileHandle = handle;
+        await saveFileHandle(cleanFileKey(currentUrl), handle);
+      }
+    },
+    onClose() {
+      app.setEditorActive(false);
+    },
+  });
+
   const app = createReaderApp(mount, {
     mode: 'content',
     title: fileName,
@@ -153,19 +188,28 @@ async function boot() {
       if (active) startAutoReload();
       else stopAutoReload();
     },
+    onToggleEditor(pane) {
+      return editor.toggle(pane);
+    },
+    onBeforeFileSelect() {
+      if (!editor.isDirty()) return true;
+      return window.confirm('You have unsaved changes. Discard and switch files?');
+    },
     onOpenFolder(reason, currentDir) {
       if (reason === 'refresh' && isLocalFile) {
         return tryLoadFileDirectory(currentDir?.rootUrl || currentUrl);
       }
       return null;
     },
-    onFileSelect(md, meta) {
+    async onFileSelect(md, meta) {
       lastText = md;
       if (meta?.url) {
         currentUrl = meta.url;
         currentTitle = meta.name || currentTitle;
         app.setActiveFile(meta.url);
       }
+      currentFileHandle = meta?.handle || (await loadFileHandle(cleanFileKey(currentUrl)));
+      editor.setDocument(md, { title: currentTitle, handle: currentFileHandle });
     },
   });
 
@@ -180,8 +224,17 @@ async function boot() {
   });
 
   // Auto-restore saved file:// folder tree immediately (zero prompts across reloads!),
-  // and silently scan sibling directory if allowed by Chrome (without overwriting a broader saved parent tree).
+  // and restore any previously linked writable file handle for direct Ctrl+S saving.
   if (isLocalFile) {
+    loadFileHandle(cleanFileKey(currentUrl))
+      .then((savedHandle) => {
+        if (savedHandle) {
+          currentFileHandle = savedHandle;
+          editor.setDocument(lastText, { title: currentTitle, handle: savedHandle });
+        }
+      })
+      .catch(() => {});
+
     const safeLower = (url) => {
       try {
         return decodeURIComponent(url).toLowerCase();

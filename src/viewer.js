@@ -1,7 +1,11 @@
 import { createReaderApp } from './ui/app.js';
+import { createEditorController } from './ui/editor/index.js';
+import { pickMarkdownFileWithHandle } from './ui/editor/file-io.js';
 import { SAMPLE_MARKDOWN } from './renderer/sample.js';
 import {
   buildTreeFromFileList,
+  buildTreeFromDirectoryHandle,
+  saveDirectoryHandle,
   isMarkdownFileName,
   isImageFileName,
   revokeAssetMap,
@@ -14,10 +18,8 @@ const dropOverlay = document.getElementById('drop-overlay');
 
 let currentMarkdown = SAMPLE_MARKDOWN;
 let currentTitle = 'Showcase.md';
+let currentFileHandle = null;
 let assetMap = new Map();
-let editorOpen = false;
-let editorTextarea = null;
-let renderTimer = null;
 let pendingRequestedFile = new URLSearchParams(location.search).get('file') || '';
 let openedFromQuery = false;
 
@@ -71,9 +73,10 @@ async function handleFiles(fileList) {
     const mdFile = mdFiles[0];
     currentMarkdown = await mdFile.text();
     currentTitle = mdFile.name;
+    currentFileHandle = null;
     pendingRequestedFile = '';
     setViewerFileQuery('');
-    if (editorTextarea) editorTextarea.value = currentMarkdown;
+    editor.setDocument(currentMarkdown, { title: currentTitle, handle: null });
     await app.render(currentMarkdown, {
       title: currentTitle,
       assetMap,
@@ -91,65 +94,76 @@ async function handleFiles(fileList) {
   }
 }
 
-function buildEditor(pane) {
-  pane.innerHTML = `
-    <div class="mdr-editor-header">
-      <span>Live Markdown Editor</span>
-      <button type="button" class="mdr-mini-btn" id="mdr-download-md">Save .md</button>
-    </div>
-    <textarea class="mdr-editor-textarea" id="mdr-editor" spellcheck="false" placeholder="Type or paste Markdown with LaTeX ($...$, $$...$$), tables, chart blocks, or Mermaid diagrams..."></textarea>
-  `;
-  editorTextarea = pane.querySelector('#mdr-editor');
-  editorTextarea.value = currentMarkdown;
-  editorTextarea.addEventListener('input', () => {
-    currentMarkdown = editorTextarea.value;
-    clearTimeout(renderTimer);
-    renderTimer = setTimeout(() => {
-      app.render(currentMarkdown, {
+const editor = createEditorController({
+  getInitialMarkdown: () => currentMarkdown,
+  getTitle: () => currentTitle,
+  getHandle: () => currentFileHandle,
+  onChange(md) {
+    currentMarkdown = md;
+    app.render(currentMarkdown, {
+      title: currentTitle,
+      assetMap,
+      baseUrl: '',
+      skipHashScroll: true,
+    });
+  },
+  onSaved({ content, name, handle }) {
+    currentMarkdown = content;
+    if (name) {
+      currentTitle = name;
+      app.setTitle(name);
+    }
+    if (handle) currentFileHandle = handle;
+  },
+  onClose() {
+    app.setEditorActive(false);
+  },
+});
+
+const app = createReaderApp(mount, {
+  mode: 'viewer',
+  title: currentTitle,
+  async onOpenFile() {
+    if (editor.isDirty() && !window.confirm('You have unsaved changes. Discard and open another file?')) {
+      return;
+    }
+    const picked = await pickMarkdownFileWithHandle();
+    if (picked?.supported) {
+      if (picked.cancelled) return;
+      currentMarkdown = picked.text;
+      currentTitle = picked.name;
+      currentFileHandle = picked.handle;
+      pendingRequestedFile = '';
+      setViewerFileQuery('');
+      editor.setDocument(currentMarkdown, { title: currentTitle, handle: currentFileHandle });
+      await app.render(currentMarkdown, {
         title: currentTitle,
         assetMap,
         baseUrl: '',
         skipHashScroll: true,
       });
-    }, 180);
-  });
-
-  pane.querySelector('#mdr-download-md').addEventListener('click', () => {
-    const blob = new Blob([currentMarkdown], { type: 'text/markdown;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = currentTitle.endsWith('.md') ? currentTitle : `${currentTitle}.md`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  });
-}
-
-const app = createReaderApp(mount, {
-  mode: 'viewer',
-  title: currentTitle,
-  onOpenFile() {
+      return;
+    }
     fileInput.value = '';
     fileInput.click();
   },
   onToggleEditor(pane) {
-    editorOpen = !editorOpen;
-    pane.hidden = !editorOpen;
-    if (editorOpen && !editorTextarea) {
-      buildEditor(pane);
-    } else if (editorOpen && editorTextarea) {
-      editorTextarea.value = currentMarkdown;
-    }
-    return editorOpen;
+    return editor.toggle(pane);
+  },
+  onBeforeFileSelect() {
+    if (!editor.isDirty()) return true;
+    return window.confirm('You have unsaved changes. Discard and switch files?');
   },
   onFileSelect(md, meta) {
     currentMarkdown = md;
     currentTitle = meta.name || currentTitle;
+    currentFileHandle = meta.handle || null;
     if (meta.assetMap) assetMap = meta.assetMap;
     if (meta.path) {
       pendingRequestedFile = '';
       setViewerFileQuery(meta.path);
     }
-    if (editorTextarea) editorTextarea.value = md;
+    editor.setDocument(md, { title: currentTitle, handle: currentFileHandle });
   },
   async onDirectoryReady() {
     if (!pendingRequestedFile) return;
@@ -233,6 +247,73 @@ window.addEventListener('drop', async (e) => {
   dropOverlay.hidden = true;
 
   const items = Array.from(e.dataTransfer?.items || []);
+
+  // Prefer File System Access handles on drag-and-drop so Ctrl+S saves directly back to disk
+  // with zero Explorer dialog!
+  const handlePromises = items
+    .filter((item) => item.kind === 'file' && typeof item.getAsFileSystemHandle === 'function')
+    .map((item) => item.getAsFileSystemHandle().catch(() => null));
+
+  if (handlePromises.length > 0) {
+    const handles = (await Promise.all(handlePromises)).filter(Boolean);
+    const dirHandle = handles.find((h) => h.kind === 'directory');
+    if (dirHandle) {
+      try {
+        await saveDirectoryHandle(dirHandle);
+        const dir = await buildTreeFromDirectoryHandle(dirHandle, assetMap);
+        await app.setDirectory(dir, true);
+        const findFirstMd = (nodes) => {
+          for (const n of nodes || []) {
+            if (n.kind === 'file') return n;
+            const found = findFirstMd(n.children);
+            if (found) return found;
+          }
+          return null;
+        };
+        const firstNode = findFirstMd(dir.children);
+        if (firstNode) {
+          await app.openFileByPath(firstNode.path, { scrollTop: false });
+        }
+        return;
+      } catch {
+        // Fall through to legacy webkitGetAsEntry path below
+      }
+    }
+
+    const mdFileHandle = handles.find(
+      (h) => h.kind === 'file' && (isMarkdownFileName(h.name) || /\.txt$/i.test(h.name))
+    );
+    if (mdFileHandle) {
+      try {
+        const imgHandles = handles.filter((h) => h.kind === 'file' && isImageFileName(h.name));
+        if (imgHandles.length > 0) {
+          revokeAssetMap(assetMap);
+          for (const ih of imgHandles) {
+            const img = await ih.getFile();
+            const url = URL.createObjectURL(img);
+            assetMap.set(img.name, url);
+          }
+        }
+        const mdFile = await mdFileHandle.getFile();
+        currentMarkdown = await mdFile.text();
+        currentTitle = mdFile.name;
+        currentFileHandle = mdFileHandle;
+        pendingRequestedFile = '';
+        setViewerFileQuery('');
+        editor.setDocument(currentMarkdown, { title: currentTitle, handle: currentFileHandle });
+        await app.render(currentMarkdown, {
+          title: currentTitle,
+          assetMap,
+          baseUrl: '',
+          skipHashScroll: true,
+        });
+        return;
+      } catch {
+        // Fall through to handleFiles below
+      }
+    }
+  }
+
   const entries = items
     .map((item) => item.webkitGetAsEntry?.())
     .filter(Boolean);
@@ -252,9 +333,10 @@ window.addEventListener('drop', async (e) => {
       const relTrimmed = parts.length > 1 ? parts.slice(1).join('/') : parts[0];
       currentMarkdown = await mdFile.text();
       currentTitle = mdFile.name;
+      currentFileHandle = null;
       pendingRequestedFile = '';
       setViewerFileQuery(relTrimmed);
-      if (editorTextarea) editorTextarea.value = currentMarkdown;
+      editor.setDocument(currentMarkdown, { title: currentTitle, handle: null });
       await app.render(currentMarkdown, {
         title: currentTitle,
         assetMap: dir.assetMap,

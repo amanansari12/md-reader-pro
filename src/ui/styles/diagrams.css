@@ -1,0 +1,120 @@
+/* Mermaid & Chart.js Diagram Cards */
+.mdr-diagram-card {
+  margin: 1.4em 0;
+  border: 1px solid var(--mdr-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--mdr-surface);
+  box-shadow: var(--mdr-shadow-sm);
+}
+
+.mdr-diagram-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  background: var(--mdr-surface-alt);
+  border-bottom: 1px solid var(--mdr-border);
+}
+
+.mdr-diagram-badge {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mdr-muted);
+}
+
+.mdr-diagram-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.mdr-mermaid-canvas {
+  padding: 20px 16px;
+  overflow-x: auto;
+  text-align: center;
+  color: var(--mdr-text);
+}
+
+.mdr-mermaid-canvas svg {
+  max-width: 100%;
+  height: auto;
+  background: transparent !important;
+}
+
+/* Guarantee crisp arrows & readable labels matching extension theme */
+.mdr-mermaid-canvas .edgePath .path,
+.mdr-mermaid-canvas .flowchart-link,
+.mdr-lightbox-svg-frame .edgePath .path,
+.mdr-lightbox-svg-frame .flowchart-link {
+  stroke: #2563eb !important;
+}
+
+.mdr-mermaid-canvas .marker,
+.mdr-mermaid-canvas .arrowheadPath,
+.mdr-lightbox-svg-frame .marker,
+.mdr-lightbox-svg-frame .arrowheadPath {
+  fill: #2563eb !important;
+  stroke: #2563eb !important;
+}
+
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .edgePath .path,
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .flowchart-link,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .edgePath .path,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .flowchart-link {
+  stroke: #60cdff !important;
+}
+
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .marker,
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .arrowheadPath,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .marker,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .arrowheadPath {
+  fill: #60cdff !important;
+  stroke: #60cdff !important;
+}
+
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .nodeLabel,
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .edgeLabel,
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .label,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .nodeLabel,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .edgeLabel,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .label {
+  color: #f3f7fb;
+  fill: #f3f7fb;
+}
+
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .edgeLabel,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .edgeLabel {
+  background-color: #24272f !important;
+}
+
+[data-mdr-theme="dark"] .mdr-mermaid-canvas .edgeLabel rect,
+[data-mdr-theme="dark"] .mdr-lightbox-svg-frame .edgeLabel rect {
+  fill: #24272f !important;
+  opacity: 0.92;
+}
+
+.mdr-chart-canvas-wrap {
+  padding: 18px 20px 16px;
+  position: relative;
+}
+
+.mdr-diagram-error-msg {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--mdr-danger-soft);
+  color: var(--mdr-danger);
+  font-size: 13px;
+  text-align: left;
+}
+
+.mdr-diagram-error-msg pre {
+  margin: 8px 0 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.06);
+  overflow-x: auto;
+  color: var(--mdr-text);
+  font-size: 12px;
+}

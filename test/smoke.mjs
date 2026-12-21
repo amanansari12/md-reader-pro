@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Marked } from 'marked';
-import { createMathExtensions, extractPlainFromTokens } from '../src/renderer/math.js';
+import { createMathExtensions, createTableTokenizer, extractPlainFromTokens, isInlineCodeFormula, asciiMathToLatex, tryRenderInlineCodeFormula } from '../src/renderer/math.js';
 import { parseNumericCell, deepMerge } from '../src/renderer/charts.js';
 import { isMarkdownFileName, isImageFileName, scopedAssetMap, parseChromeDirHtml, inferFileRootUrl, SKIP_DIRS } from '../src/ui/directory.js';
 
@@ -63,7 +63,17 @@ test('extension scripts contain no unsafe eval() calls', () => {
 
 // 2. LaTeX math parsing with marked + KaTeX
 const marked = new Marked({ gfm: true });
-marked.use({ extensions: createMathExtensions() });
+marked.use({
+  extensions: createMathExtensions(),
+  tokenizer: {
+    table: createTableTokenizer(),
+  },
+  renderer: {
+    codespan({ text }) {
+      return tryRenderInlineCodeFormula(text) || false;
+    },
+  },
+});
 
 test('inline $...$ math renders with KaTeX', () => {
   const html = marked.parse('Euler: $e^{i\\pi} + 1 = 0$ done.');
@@ -201,6 +211,125 @@ test('extractPlainFromTokens extracts clean heading text for LaTeX formulas', ()
 
   const linkHeading = marked.lexer('### [Formula $$x^2$$](#ref)')[0];
   assert.equal(extractPlainFromTokens(linkHeading.tokens), 'Formula x^2');
+});
+
+test('currency amounts before inline math do not swallow the formula', () => {
+  const cases = [
+    'Price is $5 and formula is $x = 1$.',
+    'Cost is $5-$10 for $n$ items.',
+    '$19.99 and $n^2$ items.',
+    'The value $x$ equals $5 and $y$ equals $10.',
+  ];
+  for (const input of cases) {
+    const html = marked.parse(input);
+    assert.ok(!html.includes('katex-error'), `Unexpected KaTeX error for "${input}": ${html}`);
+    assert.ok(html.includes('class="mdr-math-inline"'), `Missing inline math for "${input}": ${html}`);
+  }
+
+  const escapedBackslash = marked.parse('Path\\\\$x$end');
+  assert.ok(escapedBackslash.includes('class="mdr-math-inline"'), 'Literal \\\\ before $x$ should still parse math');
+});
+
+test('tables preserve unescaped pipes inside inline math and code spans', () => {
+  const md = [
+    '| Label | Dollar | Paren | Double |',
+    '| --- | --- | --- | --- |',
+    '| Abs | $|x|$ | \\(|y|\\) | $$|z|$$ |',
+    '| Cond | $P(A|B)$ | \\(P(C|D)\\) | `a|b` |',
+    '',
+    'After table marker.',
+  ].join('\n');
+
+  const tokens = marked.lexer(md);
+  const table = tokens.find((t) => t.type === 'table');
+  assert.ok(table, 'Table should be parsed');
+  assert.equal(table.header.length, 4);
+  assert.equal(table.rows.length, 2);
+  assert.equal(table.rows[0][1].text, '$|x|$');
+  assert.equal(table.rows[0][2].text, '\\(|y|\\)');
+  assert.equal(table.rows[0][3].text, '$$|z|$$');
+  assert.equal(table.rows[1][1].text, '$P(A|B)$');
+  assert.equal(table.rows[1][2].text, '\\(P(C|D)\\)');
+  assert.equal(table.rows[1][3].text, '`a|b`');
+
+  const html = marked.parse(md);
+  assert.ok(!html.includes('katex-error'), `Unexpected KaTeX error in table: ${html}`);
+  assert.ok(html.includes('<code>a|b</code>'), 'Inline code pipe should stay intact');
+  assert.ok(html.includes('<p>After table marker.</p>'), 'Following paragraph must not be truncated');
+});
+
+test('styles.css keeps inline $$...$$ formulas inline', () => {
+  const css = fs.readFileSync(path.join(DIST, 'styles.css'), 'utf8');
+  assert.match(css, /^\.mdr-math-inline-display\s*\{[^}]*display:\s*inline-block/m);
+  assert.match(css, /\.mdr-math-inline-display \.katex-display\s*\{[^}]*display:\s*inline-block/);
+});
+
+test('inline backtick formulas render with KaTeX while real code stays <code>', () => {
+  const formulas = [
+    'h_t = tanh( W·x_t + U·h_(t-1) + b )',
+    'σ(x) = 1 / (1 + e^(-x))',
+    'f_t = σ( W_f·[h_(t-1), x_t] + b_f )',
+    'C_t = f_t ⊙ C_(t-1) + i_t ⊙ C̃_t',
+    'softmax(z_i) = e^(z_i) / Σ_j e^(z_j)',
+    'L = -Σ y_i · log(ŷ_i)',
+    'Attention(Q, K, V) = softmax(Q·K^T / √d_k)·V',
+    'P(A|B) = P(B|A)·P(A) / P(B)',
+    'i_t',
+    'f_t',
+    'o_t',
+    'h_t',
+    'x_t',
+    'W_f',
+    'W_xh',
+    'b_i',
+    'd_k',
+    'h_(t-1)',
+    'C̃_t',
+    'ŷ_i',
+    'x^2',
+    'W^T',
+    'ℝ^d',
+    'σ^2',
+    'x²',
+    'ΔW',
+    '∇L',
+  ];
+  for (const f of formulas) {
+    assert.equal(isInlineCodeFormula(f), true, `Expected formula detection for: ${f}`);
+    const html = marked.parse(`Formula: \`${f}\``);
+    assert.ok(html.includes('class="mdr-math-inline"'), `Expected KaTeX output for: ${f} -> ${html}`);
+    assert.ok(!html.includes('katex-error'), `Unexpected KaTeX error for: ${f}`);
+  }
+
+  assert.equal(asciiMathToLatex('h_t = tanh( W·x_t + U·h_(t-1) + b )'), 'h_t = \\tanh( W \\cdot x_t + U \\cdot h_{t-1} + b )');
+
+  const tableHtml = marked.parse('| Layer | Formula |\n| --- | --- |\n| RNN | `h_t = tanh( W·x_t + U·h_(t-1) + b )` |\n| Bayes | `P(A|B) = P(B|A)·P(A) / P(B)` |');
+  assert.ok(!tableHtml.includes('katex-error'), `Unexpected table KaTeX error: ${tableHtml}`);
+  assert.equal((tableHtml.match(/class="mdr-math-inline"/g) || []).length, 2);
+
+  const codeSpans = [
+    '$HOME',
+    '$PATH',
+    '\\[ ... \\]',
+    'a|b',
+    'O(n)',
+    'tanh(x)',
+    'user_id',
+    'user_id = 42',
+    'x_id',
+    'id_1',
+    'const x = a_1 + b_2',
+    'res = math.tanh(x)',
+    'foo_bar = baz_qux',
+    'npm run build',
+    'src/renderer/math.js',
+    'a = b == c',
+  ];
+  for (const c of codeSpans) {
+    assert.equal(isInlineCodeFormula(c), false, `Code span falsely detected as formula: ${c}`);
+    const html = marked.parse(`\`${c}\``);
+    assert.ok(html.includes('<code>'), `Expected <code> output for: ${c} -> ${html}`);
+  }
 });
 
 console.log(`\nAll ${passed} smoke tests passed!`);

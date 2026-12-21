@@ -1,7 +1,7 @@
 import { Marked } from 'marked';
 import DOMPurify from 'dompurify';
 import hljs from 'highlight.js';
-import { createMathExtensions, extractPlainFromTokens } from './math.js';
+import { createMathExtensions, createTableTokenizer, extractPlainFromTokens, tryRenderInlineCodeFormula } from './math.js';
 import { renderMermaidBlocks } from './mermaid.js';
 import { renderChartBlocks, destroyAllCharts } from './charts.js';
 import { injectKatexFonts } from './fonts.js';
@@ -122,7 +122,15 @@ export function parseMarkdown(markdown, { baseUrl = '', assetMap = null } = {}) 
 
   markedInstance.use({
     extensions: createMathExtensions(),
+    tokenizer: {
+      table: createTableTokenizer(),
+    },
     renderer: {
+      codespan({ text }) {
+        const rendered = tryRenderInlineCodeFormula(text);
+        return rendered || false;
+      },
+
       heading({ tokens, depth }) {
         const html = this.parser.parseInline(tokens);
         const plain =

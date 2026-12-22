@@ -235,34 +235,23 @@ async function boot() {
       })
       .catch(() => {});
 
-    const safeLower = (url) => {
-      try {
-        return decodeURIComponent(url).toLowerCase();
-      } catch {
-        return String(url || '').toLowerCase();
-      }
-    };
-    let savedDir = null;
     loadSavedFileDirectoryFor(location.href)
       .then((saved) => {
-        savedDir = saved;
         if (saved) {
           app.setDirectory(saved, false);
+          return tryLoadFileDirectory(saved.rootUrl).then((fresh) => {
+            if (!fresh) return;
+            fresh.rootUrl = fresh.dirUrl;
+            fresh.manual = true;
+            saveFileDirectoryMeta(fresh);
+            app.setDirectory(fresh, false);
+          });
         }
-        return tryLoadFileDirectory(saved?.rootUrl || location.href);
-      })
-      .then((fresh) => {
-        if (!fresh) return;
-        fresh.rootUrl = fresh.dirUrl;
-        if (
-          savedDir?.rootUrl &&
-          safeLower(fresh.rootUrl).startsWith(safeLower(savedDir.rootUrl)) &&
-          safeLower(fresh.rootUrl).length > safeLower(savedDir.rootUrl).length
-        ) {
-          return;
-        }
-        saveFileDirectoryMeta(fresh);
-        app.setDirectory(fresh, false);
+        return tryLoadFileDirectory(location.href).then((fresh) => {
+          if (!fresh) return;
+          fresh.rootUrl = fresh.dirUrl;
+          app.setDirectory(fresh, false);
+        });
       })
       .catch(() => {});
   }

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { Marked } from 'marked';
 import { createMathExtensions, createTableTokenizer, extractPlainFromTokens, isInlineCodeFormula, asciiMathToLatex, tryRenderInlineCodeFormula } from '../src/renderer/math.js';
 import { parseNumericCell, deepMerge } from '../src/renderer/charts.js';
-import { isMarkdownFileName, isImageFileName, scopedAssetMap, parseChromeDirHtml, inferFileRootUrl, SKIP_DIRS } from '../src/ui/directory.js';
+import { isMarkdownFileName, isImageFileName, scopedAssetMap, parseChromeDirHtml, inferFileRootUrl, loadSavedFileDirectoryFor, saveFileDirectoryMeta, SKIP_DIRS } from '../src/ui/directory.js';
 import { normalizeMarkdownFileName } from '../src/ui/editor/file-io.js';
 import { getCursorStats } from '../src/ui/editor/markdown-actions.js';
 import { csvCell, extractCellText, tableToCsv } from '../src/ui/dom-utils.js';
@@ -412,6 +412,83 @@ test('CSV helpers escape commas/quotes/newlines and avoid duplicating KaTeX math
     tableToCsv(mockTable),
     'Month,Formula,Sales ($)\nJan,x^2,"12,400"'
   );
+});
+
+async function testAsync(name, fn) {
+  await fn();
+  passed++;
+  console.log(`  PASS: ${name}`);
+}
+
+await testAsync('loadSavedFileDirectoryFor ignores auto/legacy ancestors and enforces manual flag and slash boundary', async () => {
+  const store = { savedFileDirectories: [] };
+  const prevChrome = globalThis.chrome;
+  globalThis.chrome = {
+    storage: {
+      local: {
+        async get(defaults) {
+          return { ...defaults, ...store };
+        },
+        async set(patch) {
+          Object.assign(store, patch);
+        },
+      },
+    },
+  };
+  try {
+    // Legacy/auto-saved Downloads/ directory (no manual flag)
+    await saveFileDirectoryMeta({
+      rootName: 'Downloads',
+      rootUrl: 'file:///C:/Users/Test/Downloads/',
+      fileCount: 2,
+      children: [{ kind: 'file', name: 'old.md', path: 'old.md', url: 'file:///C:/Users/Test/Downloads/old.md' }],
+    });
+    assert.equal(
+      await loadSavedFileDirectoryFor('file:///C:/Users/Test/Downloads/my-folder/notes.md'),
+      null,
+      'Legacy/auto-saved Downloads/ must not hijack Downloads/my-folder/notes.md'
+    );
+    assert.equal(
+      await loadSavedFileDirectoryFor('file:///C:/Users/Test/Downloads/old.md'),
+      null,
+      'Legacy/auto-saved Downloads/ must not be restored automatically'
+    );
+
+    // Manually chosen folder without trailing slash must not match sibling prefix
+    await saveFileDirectoryMeta({
+      rootName: 'doc',
+      rootUrl: 'file:///C:/Users/Test/doc',
+      manual: true,
+      fileCount: 1,
+      children: [{ kind: 'file', name: 'a.md', path: 'a.md', url: 'file:///C:/Users/Test/doc/a.md' }],
+    });
+    assert.equal(
+      await loadSavedFileDirectoryFor('file:///C:/Users/Test/docs/notes.md'),
+      null,
+      'Manual folder without trailing slash must not match sibling prefix'
+    );
+
+    // Manually chosen folder matches files inside it, preferring deepest root
+    await saveFileDirectoryMeta({
+      rootName: 'docs',
+      rootUrl: 'file:///C:/Users/Test/docs/',
+      manual: true,
+      fileCount: 1,
+      children: [{ kind: 'file', name: 'index.md', path: 'index.md', url: 'file:///C:/Users/Test/docs/index.md' }],
+    });
+    await saveFileDirectoryMeta({
+      rootName: 'guides',
+      rootUrl: 'file:///C:/Users/Test/docs/guides/',
+      manual: true,
+      fileCount: 1,
+      children: [{ kind: 'file', name: 'setup.md', path: 'setup.md', url: 'file:///C:/Users/Test/docs/guides/setup.md' }],
+    });
+    const matched = await loadSavedFileDirectoryFor('file:///C:/Users/Test/docs/guides/setup.md');
+    assert.equal(matched?.rootName, 'guides');
+    assert.equal(matched?.manual, true);
+  } finally {
+    globalThis.chrome = prevChrome;
+  }
 });
 
 console.log(`\nAll ${passed} smoke tests passed!`);

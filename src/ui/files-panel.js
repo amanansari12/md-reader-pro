@@ -349,7 +349,10 @@ export function createFilesPanelController({
       const nextDir = await onOpenFolder('refresh', dirState);
       if (nextDir) {
         if (!nextDir.rootUrl && nextDir.dirUrl) nextDir.rootUrl = nextDir.dirUrl;
-        if (nextDir.rootUrl) await saveFileDirectoryMeta(nextDir);
+        if (dirState.manual) {
+          nextDir.manual = true;
+          if (nextDir.rootUrl) await saveFileDirectoryMeta(nextDir);
+        }
         await applyDirectory(nextDir, false);
       }
     }
@@ -392,6 +395,7 @@ export function createFilesPanelController({
     const currentUrl = location.protocol === 'file:' ? location.href : '';
     const nextDir = buildTreeFromFileList(files, dirState?.assetMap || null, currentUrl);
     if (nextDir.rootUrl) {
+      nextDir.manual = true;
       await saveFileDirectoryMeta(nextDir);
     }
     await applyDirectory(nextDir, true);

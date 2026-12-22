@@ -1,5 +1,6 @@
 import { SAVED_FILE_DIR_KEY } from './constants.js';
 import { countFiles, serializeNodes } from './tree.js';
+import { safeDecodeURIComponent } from '../../shared/text.js';
 
 const IDB_NAME = 'mdr-reader-db';
 const IDB_VERSION = 2;
@@ -26,6 +27,7 @@ export async function saveFileDirectoryMeta(dirState) {
       rootUrl: dirState.rootUrl,
       fileCount: dirState.fileCount,
       children: serializeNodes(dirState.children, dirState.rootUrl),
+      manual: Boolean(dirState.manual),
       updatedAt: Date.now(),
     };
 
@@ -49,17 +51,17 @@ export async function loadSavedFileDirectoryFor(fileUrl) {
     if (typeof chrome === 'undefined' || !chrome.storage?.local) return null;
     const res = await chrome.storage.local.get({ [SAVED_FILE_DIR_KEY]: [] });
     const list = Array.isArray(res[SAVED_FILE_DIR_KEY]) ? res[SAVED_FILE_DIR_KEY] : [];
-    const targetLower = decodeURIComponent(fileUrl).toLowerCase();
+    const targetLower = safeDecodeURIComponent(fileUrl).toLowerCase();
 
     let best = null;
     for (const item of list) {
       if (!item?.rootUrl || !Array.isArray(item.children)) continue;
-      let rootLower;
-      try {
-        rootLower = decodeURIComponent(item.rootUrl).toLowerCase();
-      } catch {
-        rootLower = item.rootUrl.toLowerCase();
-      }
+      // Only restore folders explicitly selected via "Open Folder".
+      // Auto-loaded or legacy file:// entries must not hijack subfolders
+      // (e.g. Downloads/folder/file.md should stay scoped to folder/).
+      if (!item.manual) continue;
+      const rawRoot = safeDecodeURIComponent(item.rootUrl).toLowerCase();
+      const rootLower = rawRoot.endsWith('/') ? rawRoot : `${rawRoot}/`;
       if (targetLower.startsWith(rootLower)) {
         if (!best || rootLower.length > best.rootLowerLen) {
           best = { ...item, rootLowerLen: rootLower.length };
@@ -71,6 +73,7 @@ export async function loadSavedFileDirectoryFor(fileUrl) {
       rootName: best.rootName,
       rootUrl: best.rootUrl,
       sourceType: 'saved-file-url',
+      manual: true,
       handle: null,
       children: best.children,
       fileCount: best.fileCount || countFiles(best.children),

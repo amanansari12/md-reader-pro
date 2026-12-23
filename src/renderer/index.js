@@ -12,10 +12,34 @@ import {
   slugify,
 } from '../shared/text.js';
 
+function collapsePathSegments(path) {
+  const parts = [];
+  for (const seg of String(path || '').split('/')) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') {
+      if (parts.length && parts[parts.length - 1] !== '..') parts.pop();
+      else parts.push('..');
+    } else {
+      parts.push(seg);
+    }
+  }
+  return parts.join('/');
+}
+
+function lookupAsset(assetMap, key) {
+  if (!key) return null;
+  if (assetMap.has(key)) return assetMap.get(key);
+  const lower = key.toLowerCase();
+  for (const [k, blobUrl] of assetMap.entries()) {
+    if (k.toLowerCase() === lower) return blobUrl;
+  }
+  return null;
+}
+
 /**
  * Resolves a relative image or link URL against baseUrl or a local assetMap (blob URLs from drag-and-drop).
  */
-export function resolveAssetUrl(rawUrl, baseUrl, assetMap) {
+export function resolveAssetUrl(rawUrl, baseUrl, assetMap, assetBasePath = '') {
   if (!rawUrl) return rawUrl;
   const trimmed = rawUrl.trim();
   if (
@@ -30,27 +54,50 @@ export function resolveAssetUrl(rawUrl, baseUrl, assetMap) {
     return trimmed;
   }
 
-  // Normalize Windows backslashes in relative paths
-  const normalized = trimmed.replace(/\\/g, '/').replace(/^\.\//, '');
-
-  // Check drag-and-drop asset map (case-insensitive basename & relative path)
-  if (assetMap && assetMap.size > 0) {
-    if (assetMap.has(normalized)) return assetMap.get(normalized);
-    const decoded = safeDecodeURIComponent(normalized);
-    if (assetMap.has(decoded)) return assetMap.get(decoded);
-    const lower = decoded.toLowerCase();
-    for (const [key, blobUrl] of assetMap.entries()) {
-      if (key.toLowerCase() === lower) return blobUrl;
+  // Decode percent-encoded Windows backslashes (%5C emitted by marked) before resolving paths
+  const slashed = trimmed.replace(/\\/g, '/').replace(/%5c/gi, '/');
+  if (/^[a-zA-Z]:\//.test(slashed)) {
+    try {
+      return new URL(`file:///${slashed}`).href;
+    } catch {
+      return trimmed;
     }
-    const baseName = lower.split('/').pop();
-    for (const [key, blobUrl] of assetMap.entries()) {
-      if (key.toLowerCase().split('/').pop() === baseName) return blobUrl;
+  }
+
+  // Check drag-and-drop / folder asset map (file-relative, root-relative, then basename fallback)
+  if (assetMap && assetMap.size > 0) {
+    // Strip ?query/#hash before decoding so encoded %23 stays part of the filename
+    const pathOnly = slashed.split(/[?#]/)[0];
+    const decoded = safeDecodeURIComponent(pathOnly).replace(/\\/g, '/');
+    const isRootRelative = decoded.startsWith('/');
+    const directKey = collapsePathSegments(decoded);
+
+    if (!isRootRelative && assetBasePath) {
+      const baseDir = collapsePathSegments(assetBasePath.replace(/\\/g, '/'))
+        .split('/')
+        .slice(0, -1)
+        .join('/');
+      const resolvedKey = collapsePathSegments(baseDir ? `${baseDir}/${decoded}` : decoded);
+      const hit = lookupAsset(assetMap, resolvedKey);
+      if (hit) return hit;
+    }
+
+    const directHit =
+      lookupAsset(assetMap, directKey) ||
+      (directKey !== decoded ? lookupAsset(assetMap, decoded) : null);
+    if (directHit) return directHit;
+
+    const baseName = directKey.toLowerCase().split('/').pop();
+    if (baseName) {
+      for (const [key, blobUrl] of assetMap.entries()) {
+        if (key.toLowerCase().split('/').pop() === baseName) return blobUrl;
+      }
     }
   }
 
   if (baseUrl) {
     try {
-      return new URL(trimmed.replace(/\\/g, '/'), baseUrl).href;
+      return new URL(slashed, baseUrl).href;
     } catch {
       return trimmed;
     }
@@ -72,7 +119,7 @@ export function getBlockSource(el) {
 /**
  * Parses Markdown into sanitized HTML + extracted TOC headings + raw visual block sources.
  */
-export function parseMarkdown(markdown, { baseUrl = '', assetMap = null } = {}) {
+export function parseMarkdown(markdown, { baseUrl = '', assetMap = null, assetBasePath = '' } = {}) {
   const normalizedMd = String(markdown || '').replace(/\r\n?/g, '\n');
   const headings = [];
   const usedSlugs = new Map();
@@ -176,7 +223,7 @@ export function parseMarkdown(markdown, { baseUrl = '', assetMap = null } = {}) 
       },
 
       image({ href, title, text }) {
-        const resolved = resolveAssetUrl(href, baseUrl, assetMap);
+        const resolved = resolveAssetUrl(href, baseUrl, assetMap, assetBasePath);
         const alt = escapeHtml(text || '');
         const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
         const captionHtml = text
@@ -229,7 +276,7 @@ export function parseMarkdown(markdown, { baseUrl = '', assetMap = null } = {}) 
         const text = this.parser.parseInline(tokens);
         const rawHref = href || '';
         const isAnchor = rawHref.startsWith('#');
-        const resolved = isAnchor ? rawHref : resolveAssetUrl(rawHref, baseUrl, assetMap);
+        const resolved = isAnchor ? rawHref : resolveAssetUrl(rawHref, baseUrl, assetMap, assetBasePath);
         const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
         const externalAttr =
           !isAnchor && /^https?:\/\//i.test(resolved)
@@ -341,12 +388,12 @@ export function parseMarkdown(markdown, { baseUrl = '', assetMap = null } = {}) 
 /**
  * Rewrites any raw HTML <img> tags inside the rendered container (e.g. from inline HTML in Markdown).
  */
-export function enhanceImages(root, { baseUrl = '', assetMap = null } = {}) {
+export function enhanceImages(root, { baseUrl = '', assetMap = null, assetBasePath = '' } = {}) {
   const imgs = root.querySelectorAll('img');
   imgs.forEach((img) => {
     const raw = img.getAttribute('data-orig-src') || img.getAttribute('src') || '';
     if (raw && !img.getAttribute('src')?.startsWith('blob:')) {
-      const resolved = resolveAssetUrl(raw, baseUrl, assetMap);
+      const resolved = resolveAssetUrl(raw, baseUrl, assetMap, assetBasePath);
       if (resolved && resolved !== img.getAttribute('src')) {
         img.setAttribute('src', resolved);
       }
@@ -379,8 +426,8 @@ export async function renderInto(container, markdown, options = {}) {
   renderSeqMap.set(container, seq);
   const isCancelled = () => renderSeqMap.get(container) !== seq;
 
-  const { isDark = false, baseUrl = '', assetMap = null } = options;
-  const { html, headings, blocks } = parseMarkdown(markdown, { baseUrl, assetMap });
+  const { isDark = false, baseUrl = '', assetMap = null, assetBasePath = '' } = options;
+  const { html, headings, blocks } = parseMarkdown(markdown, { baseUrl, assetMap, assetBasePath });
 
   destroyAllCharts(container);
   container.innerHTML = html;
@@ -393,7 +440,7 @@ export async function renderInto(container, markdown, options = {}) {
     }
   });
 
-  enhanceImages(container, { baseUrl, assetMap });
+  enhanceImages(container, { baseUrl, assetMap, assetBasePath });
   renderChartBlocks(container, isDark, getBlockSource);
   await renderMermaidBlocks(container, isDark, getBlockSource, isCancelled);
   return { headings, stale: isCancelled() };

@@ -51,6 +51,7 @@ export function createReaderApp(rootEl, options = {}) {
   let currentMarkdown = '';
   let currentBaseUrl = options.baseUrl || '';
   let currentAssetMap = options.assetMap || null;
+  let currentAssetBasePath = options.assetBasePath || '';
   let settings = { ...DEFAULT_SETTINGS };
   let renderSeq = 0;
   let showRaw = false;
@@ -456,6 +457,7 @@ export function createReaderApp(rootEl, options = {}) {
     }
     if (meta.baseUrl !== undefined) currentBaseUrl = meta.baseUrl;
     if (meta.assetMap !== undefined) currentAssetMap = meta.assetMap;
+    if (meta.assetBasePath !== undefined) currentAssetBasePath = meta.assetBasePath;
     if (meta.activeFileKey !== undefined) filesPanel.setActiveFile(meta.activeFileKey);
 
     ui.rawCodeEl.textContent = currentMarkdown;
@@ -465,6 +467,7 @@ export function createReaderApp(rootEl, options = {}) {
       isDark: isDarkNow(),
       baseUrl: currentBaseUrl,
       assetMap: currentAssetMap,
+      assetBasePath: currentAssetBasePath,
     });
     if (stale || seq !== renderSeq) return;
     tables.enhance();

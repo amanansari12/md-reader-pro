@@ -3,8 +3,8 @@ export const DEFAULT_SETTINGS = {
   width: 'standard',
   tocOpen: true,
   sidebarTab: 'toc',
-  autoReload: false,
-  autoReloadMs: 2000,
+  autoReload: true,
+  autoReloadMs: 1000,
 };
 
 export const THEME_ORDER = ['system', 'light', 'dark'];

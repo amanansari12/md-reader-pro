@@ -8,6 +8,7 @@ import {
   saveDirectoryHandle,
   isMarkdownFileName,
   isImageFileName,
+  createImageBlobUrl,
   revokeAssetMap,
   SKIP_DIRS,
 } from './ui/directory.js';
@@ -19,9 +20,65 @@ const dropOverlay = document.getElementById('drop-overlay');
 let currentMarkdown = SAMPLE_MARKDOWN;
 let currentTitle = 'Showcase.md';
 let currentFileHandle = null;
+let currentAssetBasePath = '';
 let assetMap = new Map();
 let pendingRequestedFile = new URLSearchParams(location.search).get('file') || '';
 let openedFromQuery = false;
+let reloadMs = 1000;
+let reloadTimer = null;
+let autoReloadActive = false;
+let isPolling = false;
+let lastFileSig = '';
+
+async function checkForUpdates(force = false) {
+  if (!autoReloadActive || !currentFileHandle || isPolling || editor.isDirty()) return;
+  isPolling = true;
+  try {
+    const file = await currentFileHandle.getFile();
+    const sig = `${file.lastModified}:${file.size}`;
+    if (!force && sig === lastFileSig) return;
+    lastFileSig = sig;
+    const fresh = await file.text();
+    if (fresh !== currentMarkdown) {
+      currentMarkdown = fresh;
+      editor.setDocument(fresh, { title: currentTitle, handle: currentFileHandle });
+      const scrollY = window.scrollY;
+      await app.render(currentMarkdown, {
+        title: currentTitle,
+        assetMap,
+        assetBasePath: currentAssetBasePath,
+        baseUrl: '',
+        skipHashScroll: true,
+      });
+      window.scrollTo({ top: scrollY });
+    }
+  } catch {
+    // Ignore transient read errors while editors save atomically
+  } finally {
+    isPolling = false;
+  }
+}
+
+function startAutoReload() {
+  stopAutoReload();
+  autoReloadActive = true;
+  reloadTimer = setInterval(() => checkForUpdates(false), reloadMs);
+}
+
+function stopAutoReload() {
+  autoReloadActive = false;
+  if (reloadTimer) {
+    clearInterval(reloadTimer);
+    reloadTimer = null;
+  }
+}
+
+window.addEventListener('focus', () => {
+  if (autoReloadActive) checkForUpdates(true);
+});
+document.addEventListener('visibilitychange', () => {
+  if (autoReloadActive && document.visibilityState === 'visible') checkForUpdates(true);
+});
 
 function setViewerFileQuery(relPath) {
   try {
@@ -58,7 +115,7 @@ async function handleFiles(fileList) {
     if (mdFiles.length > 0) revokeAssetMap(assetMap);
     for (const img of imgFiles) {
       const rel = (img.webkitRelativePath || img.name).replace(/\\/g, '/');
-      const url = URL.createObjectURL(img);
+      const url = createImageBlobUrl(img);
       assetMap.set(rel, url);
       assetMap.set(img.name, url);
       // Also store path without top-level folder when dropping a folder
@@ -74,12 +131,15 @@ async function handleFiles(fileList) {
     currentMarkdown = await mdFile.text();
     currentTitle = mdFile.name;
     currentFileHandle = null;
+    lastFileSig = '';
+    currentAssetBasePath = '';
     pendingRequestedFile = '';
     setViewerFileQuery('');
     editor.setDocument(currentMarkdown, { title: currentTitle, handle: null });
     await app.render(currentMarkdown, {
       title: currentTitle,
       assetMap,
+      assetBasePath: currentAssetBasePath,
       baseUrl: '',
       skipHashScroll: true,
     });
@@ -88,6 +148,7 @@ async function handleFiles(fileList) {
     await app.render(currentMarkdown, {
       title: currentTitle,
       assetMap,
+      assetBasePath: currentAssetBasePath,
       baseUrl: '',
       skipHashScroll: true,
     });
@@ -103,12 +164,14 @@ const editor = createEditorController({
     app.render(currentMarkdown, {
       title: currentTitle,
       assetMap,
+      assetBasePath: currentAssetBasePath,
       baseUrl: '',
       skipHashScroll: true,
     });
   },
   onSaved({ content, name, handle }) {
     currentMarkdown = content;
+    lastFileSig = '';
     if (name) {
       currentTitle = name;
       app.setTitle(name);
@@ -123,6 +186,11 @@ const editor = createEditorController({
 const app = createReaderApp(mount, {
   mode: 'viewer',
   title: currentTitle,
+  showAutoReload: true,
+  onToggleAutoReload(active) {
+    if (active) startAutoReload();
+    else stopAutoReload();
+  },
   async onOpenFile() {
     if (editor.isDirty() && !window.confirm('You have unsaved changes. Discard and open another file?')) {
       return;
@@ -133,12 +201,15 @@ const app = createReaderApp(mount, {
       currentMarkdown = picked.text;
       currentTitle = picked.name;
       currentFileHandle = picked.handle;
+      lastFileSig = '';
+      currentAssetBasePath = '';
       pendingRequestedFile = '';
       setViewerFileQuery('');
       editor.setDocument(currentMarkdown, { title: currentTitle, handle: currentFileHandle });
       await app.render(currentMarkdown, {
         title: currentTitle,
         assetMap,
+        assetBasePath: currentAssetBasePath,
         baseUrl: '',
         skipHashScroll: true,
       });
@@ -158,6 +229,8 @@ const app = createReaderApp(mount, {
     currentMarkdown = md;
     currentTitle = meta.name || currentTitle;
     currentFileHandle = meta.handle || null;
+    lastFileSig = '';
+    currentAssetBasePath = meta.path || '';
     if (meta.assetMap) assetMap = meta.assetMap;
     if (meta.path) {
       pendingRequestedFile = '';
@@ -247,6 +320,10 @@ window.addEventListener('drop', async (e) => {
   dropOverlay.hidden = true;
 
   const items = Array.from(e.dataTransfer?.items || []);
+  // Snapshot FileSystemEntry objects synchronously before any await clears DataTransfer
+  const entries = items
+    .map((item) => item.webkitGetAsEntry?.())
+    .filter(Boolean);
 
   // Prefer File System Access handles on drag-and-drop so Ctrl+S saves directly back to disk
   // with zero Explorer dialog!
@@ -256,7 +333,9 @@ window.addEventListener('drop', async (e) => {
 
   if (handlePromises.length > 0) {
     const handles = (await Promise.all(handlePromises)).filter(Boolean);
-    const dirHandle = handles.find((h) => h.kind === 'directory');
+    const hasFiles = handles.some((h) => h.kind === 'file');
+    const hasDirs = handles.some((h) => h.kind === 'directory');
+    const dirHandle = !hasFiles ? handles.find((h) => h.kind === 'directory') : null;
     if (dirHandle) {
       try {
         await saveDirectoryHandle(dirHandle);
@@ -280,9 +359,11 @@ window.addEventListener('drop', async (e) => {
       }
     }
 
-    const mdFileHandle = handles.find(
-      (h) => h.kind === 'file' && (isMarkdownFileName(h.name) || /\.txt$/i.test(h.name))
-    );
+    const mdFileHandle = !hasDirs
+      ? handles.find(
+          (h) => h.kind === 'file' && (isMarkdownFileName(h.name) || /\.txt$/i.test(h.name))
+        )
+      : null;
     if (mdFileHandle) {
       try {
         const imgHandles = handles.filter((h) => h.kind === 'file' && isImageFileName(h.name));
@@ -290,7 +371,7 @@ window.addEventListener('drop', async (e) => {
           revokeAssetMap(assetMap);
           for (const ih of imgHandles) {
             const img = await ih.getFile();
-            const url = URL.createObjectURL(img);
+            const url = createImageBlobUrl(img);
             assetMap.set(img.name, url);
           }
         }
@@ -298,12 +379,15 @@ window.addEventListener('drop', async (e) => {
         currentMarkdown = await mdFile.text();
         currentTitle = mdFile.name;
         currentFileHandle = mdFileHandle;
+        lastFileSig = `${mdFile.lastModified}:${mdFile.size}`;
+        currentAssetBasePath = '';
         pendingRequestedFile = '';
         setViewerFileQuery('');
         editor.setDocument(currentMarkdown, { title: currentTitle, handle: currentFileHandle });
         await app.render(currentMarkdown, {
           title: currentTitle,
           assetMap,
+          assetBasePath: currentAssetBasePath,
           baseUrl: '',
           skipHashScroll: true,
         });
@@ -313,10 +397,6 @@ window.addEventListener('drop', async (e) => {
       }
     }
   }
-
-  const entries = items
-    .map((item) => item.webkitGetAsEntry?.())
-    .filter(Boolean);
 
   if (entries.length > 0 && entries.some((en) => en.isDirectory)) {
     const allFiles = [];
@@ -334,12 +414,15 @@ window.addEventListener('drop', async (e) => {
       currentMarkdown = await mdFile.text();
       currentTitle = mdFile.name;
       currentFileHandle = null;
+      lastFileSig = '';
+      currentAssetBasePath = relTrimmed;
       pendingRequestedFile = '';
       setViewerFileQuery(relTrimmed);
       editor.setDocument(currentMarkdown, { title: currentTitle, handle: null });
       await app.render(currentMarkdown, {
         title: currentTitle,
         assetMap: dir.assetMap,
+        assetBasePath: currentAssetBasePath,
         baseUrl: '',
         activeFileKey: relTrimmed,
         skipHashScroll: true,
@@ -352,7 +435,10 @@ window.addEventListener('drop', async (e) => {
 
 // Boot viewer
 (async () => {
-  await app.init();
+  const settings = await app.init();
+  if (typeof settings.autoReloadMs === 'number' && settings.autoReloadMs >= 500) {
+    reloadMs = settings.autoReloadMs;
+  }
   // Silently restore previously granted folder handle (no prompt if already granted).
   // If ?file=... is present (e.g. duplicated or refreshed tab), onDirectoryReady opens it.
   await app.restoreSavedDirectory();
@@ -362,5 +448,8 @@ window.addEventListener('drop', async (e) => {
       assetMap,
       baseUrl: '',
     });
+  }
+  if (settings.autoReload) {
+    startAutoReload();
   }
 })();

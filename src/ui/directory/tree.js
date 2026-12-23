@@ -1,5 +1,14 @@
-import { SKIP_DIRS, isMarkdownFileName, isImageFileName } from './constants.js';
+import { SKIP_DIRS, isMarkdownFileName, isImageFileName, getImageMimeType } from './constants.js';
 import { inferFileRootUrl, fetchLocalUrl } from './file-url.js';
+
+export function createImageBlobUrl(file) {
+  // Windows can report an empty or non-image MIME type (notably for .svg), which blocks <img> blob rendering.
+  const mime = getImageMimeType(file?.name);
+  if (mime && (!file.type || !file.type.startsWith('image/'))) {
+    return URL.createObjectURL(new Blob([file], { type: mime }));
+  }
+  return URL.createObjectURL(file);
+}
 
 export function sortNodes(nodes) {
   nodes.sort((a, b) => {
@@ -146,7 +155,7 @@ export function buildTreeFromFileList(fileList, existingAssetMap = null, current
     const rel = parts.length > 1 ? parts.slice(1).join('/') : parts[0];
 
     if (isImageFileName(file.name)) {
-      const url = URL.createObjectURL(file);
+      const url = createImageBlobUrl(file);
       assetMap.set(rel, url);
       assetMap.set(rawRel, url);
       if (!assetMap.has(file.name)) assetMap.set(file.name, url);
@@ -179,11 +188,16 @@ export function buildTreeFromFileList(fileList, existingAssetMap = null, current
 /**
  * Builds a directory tree + image assetMap from a FileSystemDirectoryHandle.
  */
-export async function buildTreeFromDirectoryHandle(dirHandle, existingAssetMap = null) {
+export async function buildTreeFromDirectoryHandle(
+  dirHandle,
+  existingAssetMap = null,
+  currentFileUrl = ''
+) {
   const assetMap = existingAssetMap || new Map();
   revokeAssetMap(assetMap);
 
   const rootChildren = [];
+  const allRelPaths = [];
   const maxEntries = 2500;
   let seen = 0;
 
@@ -206,6 +220,7 @@ export async function buildTreeFromDirectoryHandle(dirHandle, existingAssetMap =
         }
       } else if (entry.kind === 'file') {
         const rel = prefix ? `${prefix}/${name}` : name;
+        allRelPaths.push(rel);
         if (isMarkdownFileName(name)) {
           targetChildren.push({
             kind: 'file',
@@ -216,8 +231,9 @@ export async function buildTreeFromDirectoryHandle(dirHandle, existingAssetMap =
         } else if (isImageFileName(name)) {
           try {
             const f = await entry.getFile();
-            const url = URL.createObjectURL(f);
+            const url = createImageBlobUrl(f);
             assetMap.set(rel, url);
+            if (dirHandle.name) assetMap.set(`${dirHandle.name}/${rel}`, url);
             if (!assetMap.has(name)) assetMap.set(name, url);
           } catch {
             // Skip unreadable image file
@@ -228,9 +244,28 @@ export async function buildTreeFromDirectoryHandle(dirHandle, existingAssetMap =
   }
 
   await walk(dirHandle, '', rootChildren);
+  const rootUrl = inferFileRootUrl(allRelPaths, currentFileUrl, dirHandle.name || '');
+  if (rootUrl) {
+    const attachUrls = (nodes) => {
+      for (const node of nodes) {
+        if (node.kind === 'dir' && node.children) {
+          attachUrls(node.children);
+        } else if (node.kind === 'file') {
+          const relEncoded = node.path.split('/').map((s) => encodeURIComponent(s)).join('/');
+          try {
+            node.url = new URL(relEncoded, rootUrl).href;
+          } catch {
+            // Ignore invalid URL
+          }
+        }
+      }
+    };
+    attachUrls(rootChildren);
+  }
   const children = sortNodes(rootChildren);
   return {
     rootName: dirHandle.name || 'Folder',
+    rootUrl,
     sourceType: 'handle',
     handle: dirHandle,
     children,

@@ -1,29 +1,40 @@
 import { SKIP_DIRS, isMarkdownFileName } from './constants.js';
+import { safeDecodeURIComponent } from '../../shared/text.js';
 
 /**
- * Given a FileList chosen via <input webkitdirectory> on a file:// page,
+ * Given a FileList or relative path list and the currently open file:// URL,
  * attempts to infer the exact file:// root directory URL by matching the
- * currently open file's URL suffix against the folder's relative paths.
+ * folder name and relative path suffix.
  */
-export function inferFileRootUrl(files, currentFileUrl) {
+export function inferFileRootUrl(files, currentFileUrl, rootDirName = '') {
   if (!currentFileUrl || !currentFileUrl.startsWith('file://')) return '';
   let decodedPath;
   try {
-    decodedPath = decodeURIComponent(new URL(currentFileUrl).pathname)
+    decodedPath = safeDecodeURIComponent(new URL(currentFileUrl).pathname)
       .replace(/\\/g, '/')
       .toLowerCase();
   } catch {
     return '';
   }
 
+  const explicitRoot = String(rootDirName || '').trim().toLowerCase();
   for (const file of files) {
-    const rawRel = (file.webkitRelativePath || file.name).replace(/\\/g, '/');
+    const isString = typeof file === 'string';
+    const rawRel = (isString ? file : file?.webkitRelativePath || file?.name || '').replace(/\\/g, '/');
     const parts = rawRel.split('/').filter(Boolean);
     if (!parts.length) continue;
-    const rel = parts.length > 1 ? parts.slice(1).join('/') : parts[0];
-    const relLower = rel.toLowerCase();
 
-    if (decodedPath.endsWith(`/${relLower}`)) {
+    const hasTopDir = !isString && parts.length > 1;
+    const dirName = explicitRoot || (hasTopDir ? parts[0].toLowerCase() : '');
+    const rel = hasTopDir ? parts.slice(1).join('/') : parts.join('/');
+    const relLower = rel.toLowerCase();
+    // Require folder-name match when known so sibling folders sharing a filename
+    // (e.g. a/README.md vs b/README.md) never produce a false rootUrl.
+    const suffix = dirName && !/^[a-z]:$/i.test(dirName)
+      ? `/${dirName}/${relLower}`
+      : `/${relLower}`;
+
+    if (decodedPath.endsWith(suffix)) {
       const segments = rel.split('/').filter(Boolean);
       // Walk up (segments.length - 1) directories from the current file URL
       const upPrefix = segments.length > 1 ? '../'.repeat(segments.length - 1) : './';

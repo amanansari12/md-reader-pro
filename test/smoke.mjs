@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { Marked } from 'marked';
 import { createMathExtensions, createTableTokenizer, extractPlainFromTokens, isInlineCodeFormula, asciiMathToLatex, tryRenderInlineCodeFormula } from '../src/renderer/math.js';
 import { parseNumericCell, deepMerge } from '../src/renderer/charts.js';
-import { isMarkdownFileName, isImageFileName, scopedAssetMap, parseChromeDirHtml, inferFileRootUrl, loadSavedFileDirectoryFor, saveFileDirectoryMeta, SKIP_DIRS } from '../src/ui/directory.js';
+import { isMarkdownFileName, isImageFileName, getImageMimeType, scopedAssetMap, parseChromeDirHtml, inferFileRootUrl, buildTreeFromDirectoryHandle, loadSavedFileDirectoryFor, saveFileDirectoryMeta, SKIP_DIRS } from '../src/ui/directory.js';
+import { resolveAssetUrl } from '../src/renderer/index.js';
 import { normalizeMarkdownFileName } from '../src/ui/editor/file-io.js';
 import { getCursorStats } from '../src/ui/editor/markdown-actions.js';
 import { csvCell, extractCellText, tableToCsv } from '../src/ui/dom-utils.js';
@@ -173,6 +174,20 @@ test('directory helpers recognize markdown/image files and scope relative asset 
   ];
   const rootUrl = inferFileRootUrl(fakeFiles, 'file:///D:/My%20Notes/docs/guide.md');
   assert.equal(rootUrl, 'file:///D:/My%20Notes/');
+
+  // Sibling folders sharing a filename must not produce a false rootUrl
+  const siblingFiles = [{ name: 'README.md', webkitRelativePath: 'b/README.md' }];
+  assert.equal(inferFileRootUrl(siblingFiles, 'file:///D:/Docs/a/README.md'), '');
+
+  // Relative path strings + explicit folder name (used by showDirectoryPicker trees)
+  assert.equal(
+    inferFileRootUrl(['docs/guide.md', 'other.md'], 'file:///D:/My%20Notes/docs/guide.md', 'My Notes'),
+    'file:///D:/My%20Notes/'
+  );
+  assert.equal(
+    inferFileRootUrl(['README.md'], 'file:///D:/Docs/a/README.md', 'a'),
+    'file:///D:/Docs/a/'
+  );
 });
 
 // 5. Static HTML check (no inline scripts in MV3 pages)
@@ -420,6 +435,37 @@ async function testAsync(name, fn) {
   console.log(`  PASS: ${name}`);
 }
 
+await testAsync('buildTreeFromDirectoryHandle attaches file:// URLs when currentFileUrl is inside folder', async () => {
+  const mockHandle = {
+    name: 'My Notes',
+    async *entries() {
+      yield ['first.md', { kind: 'file', name: 'first.md' }];
+      yield ['second file.md', { kind: 'file', name: 'second file.md' }];
+      yield [
+        'sub',
+        {
+          kind: 'directory',
+          name: 'sub',
+          async *entries() {
+            yield ['nested.md', { kind: 'file', name: 'nested.md' }];
+          },
+        },
+      ];
+    },
+  };
+  const tree = await buildTreeFromDirectoryHandle(mockHandle, null, 'file:///D:/My%20Notes/first.md');
+  assert.equal(tree.rootUrl, 'file:///D:/My%20Notes/');
+  const second = tree.children.find((n) => n.name === 'second file.md');
+  const sub = tree.children.find((n) => n.kind === 'dir' && n.name === 'sub');
+  assert.equal(second?.url, 'file:///D:/My%20Notes/second%20file.md');
+  assert.equal(sub?.children?.[0]?.url, 'file:///D:/My%20Notes/sub/nested.md');
+
+  // Unrelated folder must not attach fake file:// URLs
+  const unrelated = await buildTreeFromDirectoryHandle(mockHandle, null, 'file:///C:/Other/first.md');
+  assert.equal(unrelated.rootUrl, '');
+  assert.equal(unrelated.children.find((n) => n.name === 'second file.md')?.url, undefined);
+});
+
 await testAsync('loadSavedFileDirectoryFor ignores auto/legacy ancestors and enforces manual flag and slash boundary', async () => {
   const store = { savedFileDirectories: [] };
   const prevChrome = globalThis.chrome;
@@ -489,6 +535,69 @@ await testAsync('loadSavedFileDirectoryFor ignores auto/legacy ancestors and enf
   } finally {
     globalThis.chrome = prevChrome;
   }
+});
+
+test('resolveAssetUrl handles encoded backslashes, relative paths, queries/hashes, and Windows absolute paths', () => {
+  const baseUrl = 'file:///D:/My%20Docs/sub/guide.md';
+  assert.equal(
+    resolveAssetUrl('images%5Cpic.png', baseUrl, null),
+    'file:///D:/My%20Docs/sub/images/pic.png'
+  );
+  assert.equal(
+    resolveAssetUrl('.%5Cimages%5Cpic.png', baseUrl, null),
+    'file:///D:/My%20Docs/sub/images/pic.png'
+  );
+  assert.equal(
+    resolveAssetUrl('images/item%20%231.png?v=2#top', baseUrl, null),
+    'file:///D:/My%20Docs/sub/images/item%20%231.png?v=2#top'
+  );
+  assert.equal(
+    resolveAssetUrl('C:%5Cdocs%5Cpic.png', baseUrl, null),
+    'file:///C:/docs/pic.png'
+  );
+  assert.equal(
+    resolveAssetUrl('D:/docs/my pic.png', baseUrl, null),
+    'file:///D:/docs/my%20pic.png'
+  );
+
+  const assets = new Map([
+    ['assets/pic.png', 'blob:root-pic'],
+    ['docs/assets/pic.png', 'blob:docs-pic'],
+    ['images/item #1.png', 'blob:hash-pic'],
+    ['images/banner.svg', 'blob:svg-banner'],
+  ]);
+  assert.equal(resolveAssetUrl('images%5Cbanner.svg', '', assets), 'blob:svg-banner');
+  assert.equal(resolveAssetUrl('.%5Cimages%5Cbanner.svg', '', assets), 'blob:svg-banner');
+  assert.equal(resolveAssetUrl('././images/banner.svg?v=1#center', '', assets), 'blob:svg-banner');
+  assert.equal(resolveAssetUrl('images/item%20%231.png#center', '', assets), 'blob:hash-pic');
+  assert.equal(resolveAssetUrl('/assets/pic.png', '', assets, 'docs/guide.md'), 'blob:root-pic');
+  assert.equal(resolveAssetUrl('./assets/pic.png', '', assets, 'docs/guide.md'), 'blob:docs-pic');
+  assert.equal(resolveAssetUrl('../assets/pic.png', '', assets, 'docs/guide.md'), 'blob:root-pic');
+
+  assert.equal(getImageMimeType('banner.SVG'), 'image/svg+xml');
+  assert.equal(getImageMimeType('photo.webp'), 'image/webp');
+  assert.equal(getImageMimeType('notes.md'), '');
+});
+
+test('print styles preserve theme colors and avoid giant table/code gaps', () => {
+  const css = fs.readFileSync(path.join(DIST, 'styles.css'), 'utf8');
+  const printStart = css.lastIndexOf('@media print');
+  assert.ok(printStart >= 0, 'Missing @media print block in dist/styles.css');
+  const printCss = css.slice(printStart);
+  assert.ok(printCss.includes('print-color-adjust: exact'), 'Missing print-color-adjust: exact');
+  assert.ok(!printCss.includes('#ffffff !important'), 'Print CSS must not hardcode white background');
+  assert.ok(!printCss.includes('#000000 !important'), 'Print CSS must not hardcode black text');
+  assert.ok(printCss.includes('display: table-header-group'), 'Table headers should repeat across pages');
+  assert.ok(
+    !printCss.match(/\.mdr-table-card[^}]*break-inside:\s*avoid/),
+    '.mdr-table-card must not use break-inside: avoid (causes giant gaps)'
+  );
+  assert.ok(
+    !printCss.match(/\.mdr-code-block[^}]*break-inside:\s*avoid/),
+    '.mdr-code-block must not use break-inside: avoid (causes giant gaps)'
+  );
+  assert.ok(css.includes('@page mdr-print-dark'), 'Missing dark print page rule');
+  assert.ok(css.includes('@page mdr-print-light'), 'Missing light print page rule');
 });
 
 console.log(`\nAll ${passed} smoke tests passed!`);

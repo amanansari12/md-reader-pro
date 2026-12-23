@@ -2,7 +2,6 @@ import {
   buildTreeFromFileList,
   buildTreeFromDirectoryHandle,
   readTreeFile,
-  scopedAssetMap,
   saveDirectoryHandle,
   loadDirectoryHandle,
   clearDirectoryHandle,
@@ -215,13 +214,12 @@ export function createFilesPanelController({
       }
       activeFileKey = key;
       const nextBaseUrl = node.url || getCurrentBaseUrl();
-      const nextAssetMap = dirState?.assetMap
-        ? scopedAssetMap(dirState.assetMap, node.path)
-        : null;
+      const nextAssetMap = dirState?.assetMap || null;
       await onRenderDoc(md || '', {
         title: node.name,
         baseUrl: nextBaseUrl,
         assetMap: nextAssetMap,
+        assetBasePath: node.path || '',
         skipHashScroll: true,
       });
       onFileSelect?.(md || '', {
@@ -276,7 +274,8 @@ export function createFilesPanelController({
     const perm = await checkDirectoryPermission(saved, false);
     if (perm === 'granted') {
       try {
-        const nextDir = await buildTreeFromDirectoryHandle(saved, dirState?.assetMap || null);
+        const currentUrl = location.protocol === 'file:' ? location.href : '';
+        const nextDir = await buildTreeFromDirectoryHandle(saved, dirState?.assetMap || null, currentUrl);
         await applyDirectory(nextDir, false);
         return true;
       } catch {
@@ -303,7 +302,12 @@ export function createFilesPanelController({
     }
     if (perm === 'granted') {
       try {
-        const nextDir = await buildTreeFromDirectoryHandle(pendingHandle, dirState?.assetMap || null);
+        const currentUrl = location.protocol === 'file:' ? location.href : '';
+        const nextDir = await buildTreeFromDirectoryHandle(pendingHandle, dirState?.assetMap || null, currentUrl);
+        if (nextDir.rootUrl) {
+          nextDir.manual = true;
+          await saveFileDirectoryMeta(nextDir);
+        }
         await applyDirectory(nextDir, true);
       } catch {
         pendingHandle = null;
@@ -324,7 +328,12 @@ export function createFilesPanelController({
           mode: 'readwrite',
         });
         await saveDirectoryHandle(handle);
-        const nextDir = await buildTreeFromDirectoryHandle(handle, dirState?.assetMap || null);
+        const currentUrl = location.protocol === 'file:' ? location.href : '';
+        const nextDir = await buildTreeFromDirectoryHandle(handle, dirState?.assetMap || null, currentUrl);
+        if (nextDir.rootUrl) {
+          nextDir.manual = true;
+          await saveFileDirectoryMeta(nextDir);
+        }
         await applyDirectory(nextDir, true);
         return;
       } catch (err) {
@@ -340,7 +349,12 @@ export function createFilesPanelController({
   async function refreshDirectory() {
     if (!dirState) return;
     if (dirState.sourceType === 'handle' && dirState.handle) {
-      const nextDir = await buildTreeFromDirectoryHandle(dirState.handle, dirState.assetMap);
+      const currentUrl = dirState.rootUrl || (location.protocol === 'file:' ? location.href : '');
+      const nextDir = await buildTreeFromDirectoryHandle(dirState.handle, dirState.assetMap, currentUrl);
+      if (nextDir.rootUrl && dirState.manual) {
+        nextDir.manual = true;
+        await saveFileDirectoryMeta(nextDir);
+      }
       await applyDirectory(nextDir, false);
     } else if (
       (dirState.sourceType === 'file-url' || dirState.sourceType === 'saved-file-url') &&

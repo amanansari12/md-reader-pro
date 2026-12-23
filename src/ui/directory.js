@@ -7,14 +7,17 @@ export {
   SKIP_DIRS,
   isMarkdownFileName,
   isImageFileName,
+  getImageMimeType,
 } from './directory/constants.js';
 export {
   inferFileRootUrl,
+  fetchLocalUrl,
   parseChromeDirHtml,
   tryLoadFileDirectory,
 } from './directory/file-url.js';
 export {
   revokeAssetMap,
+  createImageBlobUrl,
   buildTreeFromFileList,
   buildTreeFromDirectoryHandle,
   readTreeFile,

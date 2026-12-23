@@ -6,6 +6,7 @@ import {
   saveFileDirectoryMeta,
   saveFileHandle,
   loadFileHandle,
+  fetchLocalUrl,
 } from './ui/directory.js';
 
 /**
@@ -88,12 +89,42 @@ async function boot() {
 
   const fileName = getFileNameFromUrl();
   let currentUrl = location.href;
+  let currentActiveFileKey = location.href;
   let currentTitle = fileName;
   let currentFileHandle = null;
-  let reloadMs = 2000;
+  let reloadMs = 1000;
   let lastText = rawMd;
+  let lastFileSig = '';
   let reloadTimer = null;
+  let autoReloadActive = false;
+  let isPolling = false;
   const cleanFileKey = (url) => String(url || '').split('#')[0];
+  const IN_PLACE_STATE_KEY = 'mdr-inplace-file';
+
+  const saveInPlaceFile = (baseUrl, relPath) => {
+    try {
+      sessionStorage.setItem(IN_PLACE_STATE_KEY, JSON.stringify({ baseUrl, path: relPath }));
+    } catch {
+      // Ignore
+    }
+  };
+  const loadInPlaceFile = (baseUrl) => {
+    try {
+      const raw = sessionStorage.getItem(IN_PLACE_STATE_KEY);
+      if (!raw) return '';
+      const parsed = JSON.parse(raw);
+      return parsed?.baseUrl === baseUrl ? parsed.path || '' : '';
+    } catch {
+      return '';
+    }
+  };
+  const clearInPlaceFile = () => {
+    try {
+      sessionStorage.removeItem(IN_PLACE_STATE_KEY);
+    } catch {
+      // Ignore
+    }
+  };
 
   document.body.innerHTML = '';
   document.body.classList.add('mdr-active');
@@ -102,6 +133,7 @@ async function boot() {
   document.body.appendChild(mount);
 
   const isLocalFile = location.protocol === 'file:';
+  let pendingInPlacePath = isLocalFile ? loadInPlaceFile(cleanFileKey(location.href)) : '';
 
   const buildReloadUrl = (base) => {
     const clean = base.split('#')[0];
@@ -115,41 +147,74 @@ async function boot() {
     }
   };
 
+  const readLatestText = async (force = false) => {
+    const readFromHandle = async () => {
+      if (!currentFileHandle) return null;
+      try {
+        const file = await currentFileHandle.getFile();
+        const sig = `${file.lastModified}:${file.size}`;
+        if (!force && sig === lastFileSig) return null;
+        lastFileSig = sig;
+        return await file.text();
+      } catch {
+        return null;
+      }
+    };
+
+    // When viewing a file in-place (no matching file:// URL), read straight from its handle.
+    if (currentFileHandle && currentActiveFileKey !== currentUrl) {
+      return readFromHandle();
+    }
+    const urlFresh = await fetchLocalUrl(buildReloadUrl(currentUrl));
+    if (typeof urlFresh === 'string') return urlFresh;
+    return readFromHandle();
+  };
+
+  const checkForUpdates = async (force = false) => {
+    if (!isLocalFile || !autoReloadActive || isPolling || editor.isDirty()) return;
+    isPolling = true;
+    try {
+      const fresh = await readLatestText(force);
+      if (typeof fresh === 'string' && fresh !== lastText) {
+        lastText = fresh;
+        editor.setDocument(fresh, { title: currentTitle });
+        const scrollY = window.scrollY;
+        await app.render(fresh, {
+          title: currentTitle,
+          baseUrl: currentUrl,
+          activeFileKey: currentActiveFileKey,
+          skipHashScroll: true,
+        });
+        window.scrollTo({ top: scrollY });
+      }
+    } catch {
+      // Ignore transient read errors while editors save atomically
+    } finally {
+      isPolling = false;
+    }
+  };
+
   const startAutoReload = () => {
     stopAutoReload();
     if (!isLocalFile) return;
-    reloadTimer = setInterval(async () => {
-      if (editor.isDirty()) return; // Never overwrite active unsaved edits
-      try {
-        const res = await fetch(buildReloadUrl(currentUrl), {
-          cache: 'no-store',
-        });
-        if (!res.ok && res.status !== 0) return;
-        const fresh = await res.text();
-        if (fresh !== lastText) {
-          lastText = fresh;
-          editor.setDocument(fresh, { title: currentTitle });
-          const scrollY = window.scrollY;
-          await app.render(fresh, {
-            title: currentTitle,
-            baseUrl: currentUrl,
-            activeFileKey: currentUrl,
-            skipHashScroll: true,
-          });
-          window.scrollTo({ top: scrollY });
-        }
-      } catch {
-        // Ignore transient read errors while editors save atomically
-      }
-    }, reloadMs);
+    autoReloadActive = true;
+    reloadTimer = setInterval(() => checkForUpdates(false), reloadMs);
   };
 
   const stopAutoReload = () => {
+    autoReloadActive = false;
     if (reloadTimer) {
       clearInterval(reloadTimer);
       reloadTimer = null;
     }
   };
+
+  window.addEventListener('focus', () => {
+    if (autoReloadActive) checkForUpdates(true);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (autoReloadActive && document.visibilityState === 'visible') checkForUpdates(true);
+  });
 
   const editor = createEditorController({
     getInitialMarkdown: () => lastText,
@@ -159,12 +224,13 @@ async function boot() {
       app.render(md, {
         title: currentTitle,
         baseUrl: currentUrl,
-        activeFileKey: currentUrl,
+        activeFileKey: currentActiveFileKey,
         skipHashScroll: true,
       });
     },
     async onSaved({ content, name, handle }) {
       lastText = content;
+      lastFileSig = '';
       if (name) {
         currentTitle = name;
         app.setTitle(name);
@@ -203,13 +269,29 @@ async function boot() {
     },
     async onFileSelect(md, meta) {
       lastText = md;
+      lastFileSig = '';
+      if (meta?.name) currentTitle = meta.name;
       if (meta?.url) {
         currentUrl = meta.url;
-        currentTitle = meta.name || currentTitle;
+        currentActiveFileKey = meta.url;
+        clearInPlaceFile();
         app.setActiveFile(meta.url);
+        currentFileHandle = meta?.handle || (await loadFileHandle(cleanFileKey(currentUrl)));
+      } else {
+        currentFileHandle = meta?.handle || null;
+        if (meta?.path) {
+          currentActiveFileKey = meta.path;
+          app.setActiveFile(meta.path);
+          if (isLocalFile) saveInPlaceFile(cleanFileKey(location.href), meta.path);
+        }
       }
-      currentFileHandle = meta?.handle || (await loadFileHandle(cleanFileKey(currentUrl)));
       editor.setDocument(md, { title: currentTitle, handle: currentFileHandle });
+    },
+    async onDirectoryReady() {
+      if (!pendingInPlacePath) return;
+      const target = pendingInPlacePath;
+      pendingInPlacePath = '';
+      await app.openFileByPath(target, { scrollTop: false });
     },
   });
 
@@ -228,32 +310,43 @@ async function boot() {
   if (isLocalFile) {
     loadFileHandle(cleanFileKey(currentUrl))
       .then((savedHandle) => {
-        if (savedHandle) {
+        if (savedHandle && currentActiveFileKey === currentUrl) {
           currentFileHandle = savedHandle;
           editor.setDocument(lastText, { title: currentTitle, handle: savedHandle });
         }
       })
       .catch(() => {});
 
-    loadSavedFileDirectoryFor(location.href)
-      .then((saved) => {
-        if (saved) {
-          app.setDirectory(saved, false);
-          return tryLoadFileDirectory(saved.rootUrl).then((fresh) => {
+    const restoreFallbackFileDir = () =>
+      loadSavedFileDirectoryFor(location.href)
+        .then((saved) => {
+          if (saved) {
+            app.setDirectory(saved, false);
+            return tryLoadFileDirectory(saved.rootUrl).then((fresh) => {
+              if (!fresh) return;
+              fresh.rootUrl = fresh.dirUrl;
+              fresh.manual = true;
+              saveFileDirectoryMeta(fresh);
+              app.setDirectory(fresh, false);
+            });
+          }
+          return tryLoadFileDirectory(location.href).then((fresh) => {
             if (!fresh) return;
             fresh.rootUrl = fresh.dirUrl;
-            fresh.manual = true;
-            saveFileDirectoryMeta(fresh);
             app.setDirectory(fresh, false);
           });
-        }
-        return tryLoadFileDirectory(location.href).then((fresh) => {
-          if (!fresh) return;
-          fresh.rootUrl = fresh.dirUrl;
-          app.setDirectory(fresh, false);
-        });
-      })
-      .catch(() => {});
+        })
+        .catch(() => {});
+
+    if (pendingInPlacePath) {
+      app.restoreSavedDirectory()
+        .then((restored) => {
+          if (!restored) return restoreFallbackFileDir();
+        })
+        .catch(restoreFallbackFileDir);
+    } else {
+      restoreFallbackFileDir();
+    }
   }
 
   if (settings.autoReload && isLocalFile) {

@@ -5,17 +5,22 @@ const DEFAULT_SETTINGS = {
   theme: 'dark', // 'dark' (Mica Dark) | 'light' | 'system'
   width: 'standard', // 'standard' | 'wide' | 'full'
   tocOpen: true,
-  autoReload: false,
-  autoReloadMs: 2000,
+  autoReload: true,
+  autoReloadMs: 1000,
 };
 
 chrome.runtime.onInstalled.addListener(async () => {
-  const existing = await chrome.storage.local.get(Object.keys(DEFAULT_SETTINGS));
+  const existing = await chrome.storage.local.get([...Object.keys(DEFAULT_SETTINGS), 'autoReloadDefaultV2']);
   const toSet = {};
   for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
     if (existing[key] === undefined) {
       toSet[key] = value;
     }
+  }
+  // One-time upgrade so existing installs get live auto-reload enabled by default
+  if (!existing.autoReloadDefaultV2) {
+    toSet.autoReload = true;
+    toSet.autoReloadDefaultV2 = true;
   }
   if (Object.keys(toSet).length > 0) {
     await chrome.storage.local.set(toSet);

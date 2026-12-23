@@ -2312,8 +2312,31 @@ th[data-sort="desc"] .mdr-sort-icon::after {
   }
 }
 
-/* Print / PDF export */
+/* Print / PDF export — preserve exact tab theme, colors, and clean pagination */
+@page {
+  size: auto;
+  margin: 0;
+}
+
+@page mdr-print-dark {
+  margin: 10mm 12mm;
+  background: #1c1c1e;
+}
+
+@page mdr-print-light {
+  margin: 10mm 12mm;
+  background: #f8fafc;
+}
+
 @media print {
+  html.mdr-active,
+  html.mdr-active *,
+  html.mdr-active *::before,
+  html.mdr-active *::after {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   .mdr-float-left,
   .mdr-float-right,
   .mdr-vscroll,
@@ -2326,28 +2349,163 @@ th[data-sort="desc"] .mdr-sort-icon::after {
   .mdr-table-chart-controls,
   .mdr-code-header button,
   .mdr-heading-anchor,
+  .mdr-sort-icon,
   .mdr-lightbox {
     display: none !important;
   }
-  html,
-  body,
-  .mdr-root,
-  .mdr-main,
-  .mdr-article {
-    background: #ffffff !important;
-    color: #000000 !important;
-    border: none !important;
-    box-shadow: none !important;
+
+  /* Use solid theme background with scroll attachment so multi-page PDFs never turn white or clip */
+  html.mdr-active,
+  body.mdr-active,
+  .mdr-root {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    scroll-behavior: auto !important;
+    background: var(--mdr-bg) !important;
+    background-image: none !important;
+    background-attachment: scroll !important;
+    color: var(--mdr-text) !important;
+    margin: 0 !important;
     padding: 0 !important;
-    max-width: none !important;
   }
-  .mdr-diagram-card,
+
+  .mdr-root[data-mdr-theme="dark"] {
+    page: mdr-print-dark;
+  }
+
+  .mdr-root[data-mdr-theme="light"] {
+    page: mdr-print-light;
+  }
+
+  /* Avoid flex pagination gaps in Chromium and keep content visible even from Focus editor mode */
+  .mdr-workspace {
+    display: block !important;
+    overflow: visible !important;
+  }
+
+  .mdr-main,
+  .mdr-root[data-mdr-width="full"] .mdr-main,
+  .mdr-root.mdr-editor-focus .mdr-main {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+    overflow: visible !important;
+  }
+
+  .mdr-article,
+  .mdr-raw-view {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 24px 30px 30px !important;
+    background: var(--mdr-surface-solid, var(--mdr-surface)) !important;
+    color: var(--mdr-text) !important;
+    border: 1px solid var(--mdr-border) !important;
+    border-radius: 12px !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* Prevent semi-transparent dark surfaces from looking washed out / grey in PDF export */
   .mdr-table-card,
+  .mdr-diagram-card {
+    background: var(--mdr-surface-solid, var(--mdr-surface)) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  [data-mdr-theme="dark"] .mdr-table thead th {
+    background: #323236 !important;
+    color: var(--mdr-text) !important;
+  }
+
+  [data-mdr-theme="dark"] .mdr-table tbody tr:nth-child(even) {
+    background: #2d2d31 !important;
+  }
+
+  [data-mdr-theme="dark"] .mdr-table tbody tr:hover {
+    background: transparent !important;
+  }
+
+  [data-mdr-theme="dark"] .mdr-code-block {
+    background: #141416 !important;
+  }
+
+  [data-mdr-theme="dark"] .mdr-code-header {
+    background: #202024 !important;
+  }
+
+  [data-mdr-theme="dark"] .mdr-math-block,
+  [data-mdr-theme="dark"] .mdr-article blockquote,
+  [data-mdr-theme="dark"] .mdr-table-chart-panel {
+    background: #2e2e32 !important;
+  }
+
+  [data-mdr-theme="dark"] .mdr-article :not(pre) > code {
+    background: #36363b !important;
+  }
+
+  /* Remove scroll/clip containers so wide tables & code paginate cleanly without truncation */
+  .mdr-table-card,
+  .mdr-table-scroll,
   .mdr-code-block,
+  .mdr-code-block pre,
+  .mdr-diagram-card,
+  .mdr-mermaid-canvas,
+  .mdr-math-block {
+    overflow: visible !important;
+  }
+
+  .mdr-table {
+    width: 100% !important;
+  }
+
+  .mdr-table thead {
+    display: table-header-group;
+  }
+
+  .mdr-table thead th,
+  .mdr-table tbody td {
+    white-space: normal !important;
+    overflow-wrap: break-word;
+  }
+
+  .mdr-code-block pre,
+  .mdr-code-block code {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+  }
+
+  .mdr-img,
+  .mdr-mermaid-canvas svg,
+  .mdr-chart-canvas-wrap canvas {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
+  /* Avoid giant empty gaps by letting large tables/code break naturally across pages */
+  .mdr-table tr,
+  .mdr-diagram-card,
   .mdr-math-block,
-  .mdr-img-figure {
+  .mdr-img-figure,
+  .mdr-article blockquote {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  .mdr-article h1,
+  .mdr-article h2,
+  .mdr-article h3,
+  .mdr-article h4,
+  .mdr-article h5,
+  .mdr-article h6 {
+    break-after: avoid;
+    page-break-after: avoid;
   }
 }
 
